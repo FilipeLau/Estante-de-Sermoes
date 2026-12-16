@@ -16,10 +16,14 @@
     <!-- Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
-    <!-- Firebase Compat SDKs (Escopo global window.firebase disponível para todos os botões e eventos) -->
+    <!-- Firebase Compat SDKs -->
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+    <!-- Google Identity Services & Google API (Picker) -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://apis.google.com/js/api.js" async defer></script>
 
     <script>
         tailwind.config = {
@@ -153,7 +157,7 @@
                 </div>
 
                 <p class="text-[11px] text-parchment-800/55 pt-2 border-t border-parchment-200/80">
-                    Seus sermões permanecem no Google Drive; aqui ficam o catálogo, temas e histórico de pregações.
+                    Seus sermões ficam no seu Google Drive; aqui ficam o catálogo, temas e histórico de pregações.
                 </p>
             </div>
         </div>
@@ -181,32 +185,17 @@
                                 <span>Conectando...</span>
                             </span>
                         </div>
-                        <p class="text-xs text-parchment-800/70">Estante Homilética • Catálogo, temas e histórico de púlpito</p>
+                        <p class="text-xs text-parchment-800/70">Estante Homilética • Sincronização automática online/offline</p>
                     </div>
                 </div>
 
-                <!-- Perfil do Pregador, Backup JSON e Novo Sermão -->
+                <!-- Perfil do Pregador e Novo Sermão -->
                 <div class="flex flex-wrap items-center gap-2 sm:gap-3">
                     <div id="userProfileBar" class="flex items-center gap-2 bg-parchment-100/90 border border-parchment-200 rounded-xl px-2.5 py-1.5">
                         <!-- Renderizado via JS -->
                     </div>
 
-                    <div class="flex items-center bg-parchment-100 rounded-lg p-1 border border-parchment-200">
-                        <button type="button" onclick="app.exportBackup()" title="Exportar backup em JSON"
-                            class="px-2.5 py-1.5 text-xs font-medium text-parchment-800 hover:bg-parchment-200/70 rounded-md transition flex items-center gap-1.5 cursor-pointer">
-                            <i class="fa-solid fa-download text-wood-600"></i>
-                            <span class="hidden sm:inline">Exportar</span>
-                        </button>
-                        <div class="w-px h-4 bg-parchment-300 mx-0.5"></div>
-                        <label title="Importar backup em JSON"
-                            class="px-2.5 py-1.5 text-xs font-medium text-parchment-800 hover:bg-parchment-200/70 rounded-md transition flex items-center gap-1.5 cursor-pointer">
-                            <i class="fa-solid fa-upload text-wood-600"></i>
-                            <span class="hidden sm:inline">Importar</span>
-                            <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" onchange="app.importBackup(event)">
-                        </label>
-                    </div>
-
-                    <button type="button" onclick="app.openFormModal()"
+                    <button type="button" onclick="app.openNewSermonChoiceModal()"
                         class="bg-wood-700 hover:bg-wood-800 text-parchment-50 font-medium text-sm px-4 py-2.5 rounded-xl shadow-sm hover:shadow transition flex items-center gap-2 cursor-pointer">
                         <i class="fa-solid fa-plus"></i>
                         <span>Novo Sermão</span>
@@ -231,7 +220,7 @@
                     <div class="space-y-1">
                         <h3 class="text-sm font-bold text-rose-950">Permissão pendente no Cloud Firestore</h3>
                         <p class="text-xs text-rose-900/85 leading-relaxed">
-                            Configure as regras em <strong>Firebase Console &gt; Firestore Database &gt; Regras</strong> para permitir que cada pregador acesse <code class="bg-rose-100 px-1.5 py-0.5 rounded font-mono">users/{userId}/sermons</code>:
+                            Atualize as regras em <strong>Firebase Console &gt; Firestore Database &gt; Regras</strong> para liberar <code class="bg-rose-100 px-1.5 py-0.5 rounded font-mono">users/{userId}/sermons</code> e <code class="bg-rose-100 px-1.5 py-0.5 rounded font-mono">users/{userId}/config</code>:
                         </p>
                     </div>
                 </div>
@@ -243,6 +232,9 @@
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{userId}/sermons/{sermonId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /users/{userId}/config/{docId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
   }
@@ -351,8 +343,70 @@ service cloud.firestore {
 
     <!-- Rodapé -->
     <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-parchment-800/60 border-t border-parchment-200/80 mt-8">
-        Estante Homilética • Os textos completos ficam no seu Google Drive; o catálogo e o histórico ficam organizados aqui.
+        Estante Homilética • Documentos no seu Google Drive; catálogo, temas e histórico sincronizados automaticamente.
     </footer>
+
+    <!-- =====================================================================
+         MODAL 0: ESCOLHER COMO INICIAR NOVO SERMÃO
+    ====================================================================== -->
+    <div id="newSermonChoiceModal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-parchment-900/50 backdrop-blur-xs">
+        <div class="bg-parchment-50 border border-parchment-200 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+            <div class="px-6 py-4 bg-parchment-100 border-b border-parchment-200 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-solid fa-book-medical text-wood-700"></i>
+                    <h2 class="font-serif text-lg font-bold text-parchment-900">Novo Sermão</h2>
+                </div>
+                <button type="button" onclick="app.closeNewSermonChoiceModal()" class="w-8 h-8 rounded-lg hover:bg-parchment-200 text-parchment-800 flex items-center justify-center transition cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-4">
+                <p class="text-xs text-parchment-800/80 leading-relaxed">
+                    Escolha como deseja iniciar esta mensagem. Ao usar o Google Drive, o acesso é pedido apenas neste momento e fica salvo somente na memória da sessão.
+                </p>
+
+                <!-- Opção 1: Escrever novo sermão (cria Google Docs na pasta do pregador) -->
+                <div class="bg-white border border-parchment-200 rounded-xl p-4 space-y-3">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-wood-700 text-white flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-file-circle-plus"></i>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="text-sm font-bold text-parchment-900">Escrever novo sermão</h3>
+                            <p class="text-xs text-parchment-800/75 mt-0.5">
+                                Cria um Google Docs na sua pasta de sermões no Drive, já cria o card vinculado na estante e abre o documento para escrever.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-2 pt-1">
+                        <input type="text" id="quickNewDocTitleInput" placeholder="Título inicial do sermão (opcional)"
+                            class="flex-1 px-3 py-2 bg-parchment-50 border border-parchment-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-wood-600/40">
+                        <button type="button" id="createDocAndCardBtn" onclick="app.createNewSermonDocAndCard()"
+                            class="px-4 py-2 rounded-xl text-xs font-semibold bg-wood-700 hover:bg-wood-800 text-white transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60">
+                            <i class="fa-brands fa-google-drive"></i>
+                            <span>Criar e Abrir Doc</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Opção 2: Vincular sermão existente do Drive -->
+                <button type="button" onclick="app.startLinkExistingFromChoice()"
+                    class="w-full text-left bg-white hover:bg-amber-50/50 border border-parchment-200 hover:border-amber-300 rounded-xl p-4 transition flex items-start gap-3 cursor-pointer">
+                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-link"></i>
+                    </div>
+                    <div class="flex-1">
+                        <h3 class="text-sm font-bold text-parchment-900">Vincular sermão existente</h3>
+                        <p class="text-xs text-parchment-800/75 mt-0.5">
+                            Selecione um arquivo do seu Google Drive, cole um link ou use o Bibliotecário Digital (IA) para catalogar.
+                        </p>
+                    </div>
+                </button>
+            </div>
+        </div>
+    </div>
 
     <!-- =====================================================================
          MODAL 1: ADICIONAR / EDITAR SERMÃO + BIBLIOTECÁRIO DIGITAL (IA)
@@ -371,6 +425,8 @@ service cloud.firestore {
 
             <form id="sermonForm" onsubmit="app.handleFormSubmit(event)" class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
                 <input type="hidden" id="sermonId">
+                <input type="hidden" id="driveFileIdInput">
+                <input type="hidden" id="driveFolderIdInput">
 
                 <!-- Bibliotecário Digital (IA Gemini + Analisador Local) -->
                 <div class="bg-amber-50/90 border border-amber-200/90 rounded-xl p-4 space-y-3">
@@ -384,7 +440,7 @@ service cloud.firestore {
                                     Bibliotecário Digital (Catalogação com IA)
                                 </h3>
                                 <p class="text-[11px] text-amber-900/75">
-                                    Cole o rascunho/esboço ou carregue um arquivo (.txt / .md) para preencher os campos automaticamente.
+                                    Puxe do Drive, cole o rascunho ou importe .txt/.md para preencher os campos automaticamente.
                                 </p>
                             </div>
                         </div>
@@ -431,12 +487,20 @@ service cloud.firestore {
                         class="w-full px-3 py-2 bg-white border border-amber-200 rounded-lg text-xs text-parchment-900 placeholder-parchment-800/45 focus:outline-none focus:ring-2 focus:ring-amber-500/40"></textarea>
 
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-amber-100/60 text-amber-900 border border-amber-200 cursor-pointer transition">
-                            <i class="fa-solid fa-file-lines text-amber-700"></i>
-                            <span>Importar .txt / .md</span>
-                            <input type="file" id="aiFileUploadInput" accept=".txt,.md,text/plain,text/markdown" class="hidden"
-                                onchange="app.handleAiFileUpload(event)">
-                        </label>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-amber-100/60 text-amber-900 border border-amber-200 cursor-pointer transition">
+                                <i class="fa-solid fa-file-lines text-amber-700"></i>
+                                <span>Importar .txt / .md</span>
+                                <input type="file" id="aiFileUploadInput" accept=".txt,.md,text/plain,text/markdown" class="hidden"
+                                    onchange="app.handleAiFileUpload(event)">
+                            </label>
+
+                            <button type="button" id="fetchDriveTextBtn" onclick="app.fetchTextFromDriveLink()"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-amber-100/60 text-amber-900 border border-amber-200 cursor-pointer transition">
+                                <i class="fa-brands fa-google-drive text-amber-700"></i>
+                                <span>Ler texto do Drive</span>
+                            </button>
+                        </div>
 
                         <button type="button" id="analyzeWithAiBtn" onclick="app.analyzeSermonWithAI()"
                             class="px-4 py-2 rounded-lg text-xs font-semibold bg-amber-700 hover:bg-amber-800 text-white shadow-2xs transition flex items-center gap-2 cursor-pointer disabled:opacity-60">
@@ -506,12 +570,19 @@ service cloud.firestore {
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-parchment-800 mb-1">
-                        Link do Documento no Google Drive
-                    </label>
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-parchment-800">
+                            Documento no Google Drive
+                        </label>
+                        <button type="button" id="pickDriveFileBtn" onclick="app.openDrivePicker()"
+                            class="text-xs font-semibold text-wood-700 hover:text-wood-900 bg-amber-100/80 hover:bg-amber-200/70 px-2.5 py-1 rounded-lg transition inline-flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-brands fa-google-drive"></i>
+                            <span>Vincular do Drive</span>
+                        </button>
+                    </div>
                     <div class="relative">
                         <i class="fa-brands fa-google-drive absolute left-3.5 top-1/2 -translate-y-1/2 text-parchment-800/50"></i>
-                        <input type="url" id="driveUrlInput" placeholder="https://docs.google.com/document/d/..."
+                        <input type="url" id="driveUrlInput" oninput="app.handleDriveUrlManualInput()" placeholder="https://docs.google.com/document/d/..."
                             class="w-full pl-10 pr-3.5 py-2.5 bg-white border border-parchment-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-wood-600/40 focus:border-wood-600">
                     </div>
                 </div>
@@ -654,11 +725,10 @@ service cloud.firestore {
     </div>
 
     <!-- =====================================================================
-         SCRIPT PRINCIPAL (Firebase Compat SDK + Repositório + Interface)
+         SCRIPT PRINCIPAL (Firebase + Firestore Offline/Online + GIS + Drive Picker)
     ====================================================================== -->
     <script>
         (function () {
-            // Configuração exata do Firebase fornecida para o projeto estante-de-sermoes
             const firebaseConfig = {
                 apiKey: "AIzaSyDOORQU-cL-5bsPM5wmjOMt8UM68sX20DM",
                 authDomain: "estante-de-sermoes.firebaseapp.com",
@@ -669,23 +739,39 @@ service cloud.firestore {
                 measurementId: "G-4GL7K39VTT"
             };
 
-            // Inicialização global via Firebase Compat SDK
+            const DRIVE_CONFIG = {
+                clientId: "187663560698-jg3caet89n1v1lugkahmf1t2up4sh0pq.apps.googleusercontent.com",
+                pickerApiKey: "AIzaSyD2qvIR3rbpF-CQgIieqdLdxqY6Yfg7mdU",
+                appId: "187663560698",
+                scope: "https://www.googleapis.com/auth/drive.file",
+                folderName: "Estante de Sermões"
+            };
+
             if (!firebase.apps.length) {
                 firebase.initializeApp(firebaseConfig);
             }
             const auth = firebase.auth();
             const db = firebase.firestore();
+
+            // Persistência offline nativa do Firestore (sincronização automática online/offline)
+            db.enablePersistence({ synchronizeTabs: true }).catch((err) => {
+                if (err.code === 'failed-precondition') {
+                    console.warn('Persistência offline ativa em outra aba.');
+                } else if (err.code === 'unimplemented') {
+                    console.warn('Ambiente atual não suporta persistência offline.');
+                }
+            });
+
             const googleProvider = new firebase.auth.GoogleAuthProvider();
             googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-            // Chaves de armazenamento local
             const PRIMARY_LOCAL_KEY = 'estante_sermoes_v1';
             const LEGACY_LOCAL_KEY = 'homilia_shelf_sermons_v1';
             const GEMINI_API_KEY_STORAGE = 'homilia_shelf_gemini_api_key_v1';
 
             /**
-             * Camada de Dados: gerencia Cloud Firestore (`users/{uid}/sermons`)
-             * com escuta em tempo real (onSnapshot) e suporte a modo local/migração.
+             * Camada de Dados: Firestore (`users/{uid}/sermons` e `users/{uid}/config/drive`)
+             * com suporte a modo local/migração.
              */
             class SermonRepository {
                 constructor() {
@@ -754,6 +840,20 @@ service cloud.firestore {
                     }
                 }
 
+                async getDriveFolderId() {
+                    if (this.mode !== 'cloud' || !this.userId) return null;
+                    const docSnap = await db.collection('users').doc(this.userId).collection('config').doc('drive').get();
+                    return docSnap.exists ? (docSnap.data().folderId || null) : null;
+                }
+
+                async saveDriveFolderId(folderId) {
+                    if (this.mode !== 'cloud' || !this.userId) return;
+                    await db.collection('users').doc(this.userId).collection('config').doc('drive').set({
+                        folderId,
+                        updatedAt: new Date().toISOString()
+                    }, { merge: true });
+                }
+
                 getLocalSermonsForMigration() {
                     try {
                         const primary = localStorage.getItem(PRIMARY_LOCAL_KEY);
@@ -805,6 +905,8 @@ service cloud.firestore {
                                 tags: ['Graça', 'Espírito Santo', 'Justificação'],
                                 status: 'Pregado',
                                 driveUrl: 'https://docs.google.com/document/u/0/',
+                                driveFileId: '',
+                                driveFolderId: '',
                                 summary: 'Em Cristo, o crente deixa de viver sob condenação e passa a caminhar segundo o Espírito.\n1. A sentença encerrada em Cristo\n2. A obra redentora além da Lei\n3. A vida guiada pelo Espírito',
                                 preachingHistory: [
                                     {
@@ -816,19 +918,6 @@ service cloud.firestore {
                                 ],
                                 createdAt: '2026-03-10T10:00:00Z',
                                 updatedAt: '2026-09-13T22:00:00Z'
-                            },
-                            {
-                                id: 'sermon-demo-2',
-                                title: 'A Mesa como Lugar de Reconciliação',
-                                scripture: 'Lucas 19:1-10',
-                                series: 'Encontros com Jesus',
-                                tags: ['Missões', 'Hospitalidade', 'Arrependimento'],
-                                status: 'Pronto',
-                                driveUrl: 'https://docs.google.com/document/u/0/',
-                                summary: 'O encontro de Jesus com Zaqueu revela que a graça alcança quem busca e transforma a casa inteira.',
-                                preachingHistory: [],
-                                createdAt: '2026-11-01T14:00:00Z',
-                                updatedAt: '2026-11-01T14:00:00Z'
                             }
                         ];
                         localStorage.setItem(PRIMARY_LOCAL_KEY, JSON.stringify(sample));
@@ -854,16 +943,17 @@ service cloud.firestore {
                                 ...fields,
                                 updatedAt: now
                             });
+                            return id;
                         } else {
                             const { id, ...fields } = sermonData;
-                            await sermonsRef.add({
+                            const docRef = await sermonsRef.add({
                                 ...fields,
                                 preachingHistory: [],
                                 createdAt: now,
                                 updatedAt: now
                             });
+                            return docRef.id;
                         }
-                        return;
                     }
 
                     const list = this._readLocal();
@@ -872,16 +962,20 @@ service cloud.firestore {
                         if (idx !== -1) {
                             list[idx] = { ...list[idx], ...sermonData, updatedAt: now };
                         }
+                        this._writeLocal(list);
+                        return sermonData.id;
                     } else {
+                        const newId = 'sermon-' + Date.now();
                         list.unshift({
                             ...sermonData,
-                            id: 'sermon-' + Date.now(),
+                            id: newId,
                             preachingHistory: [],
                             createdAt: now,
                             updatedAt: now
                         });
+                        this._writeLocal(list);
+                        return newId;
                     }
-                    this._writeLocal(list);
                 }
 
                 async delete(id) {
@@ -957,7 +1051,7 @@ service cloud.firestore {
 
                 async importBatch(sermonsArray) {
                     if (!Array.isArray(sermonsArray)) {
-                        throw new Error('Arquivo JSON inválido.');
+                        throw new Error('Dados inválidos para migração.');
                     }
                     const now = new Date().toISOString();
 
@@ -975,6 +1069,8 @@ service cloud.firestore {
                                 tags: Array.isArray(clean.tags) ? clean.tags : [],
                                 status: clean.status || 'Rascunho',
                                 driveUrl: clean.driveUrl || '',
+                                driveFileId: clean.driveFileId || '',
+                                driveFolderId: clean.driveFolderId || '',
                                 summary: clean.summary || '',
                                 preachingHistory: Array.isArray(clean.preachingHistory) ? clean.preachingHistory : [],
                                 createdAt: clean.createdAt || now,
@@ -1006,6 +1102,13 @@ service cloud.firestore {
                         activeSermonId: null,
                         isLoadingCloud: false
                     };
+
+                    // Token do Google Drive mantido EXCLUSIVAMENTE em memória (nunca no localStorage)
+                    this.driveTokenMemory = {
+                        accessToken: null,
+                        expiresAt: 0
+                    };
+                    this.pickerApiLoaded = false;
 
                     this.spineColors = [
                         { bg: 'bg-amber-800', border: 'border-amber-900', badge: 'bg-amber-100 text-amber-900' },
@@ -1044,7 +1147,7 @@ service cloud.firestore {
                 }
 
                 /* =============================================================
-                   AUTENTICAÇÃO GOOGLE (FIREBASE COMPAT AUTH)
+                   AUTENTICAÇÃO GOOGLE (FIREBASE AUTH)
                 ============================================================= */
                 _initAuth() {
                     auth.onAuthStateChanged((user) => {
@@ -1061,6 +1164,7 @@ service cloud.firestore {
                         } else if (this.state.authMode !== 'local') {
                             this.state.authMode = 'unauthenticated';
                             this.state.currentUser = null;
+                            this.driveTokenMemory = { accessToken: null, expiresAt: 0 };
                             this.repo.disconnectCloud();
                             this._showAuthScreen();
                         }
@@ -1144,6 +1248,8 @@ service cloud.firestore {
                 }
 
                 async signOutUser() {
+                    this.driveTokenMemory = { accessToken: null, expiresAt: 0 };
+
                     if (this.state.authMode === 'local') {
                         this.state.authMode = 'unauthenticated';
                         this._showAuthScreen();
@@ -1153,6 +1259,7 @@ service cloud.firestore {
                     try {
                         this.closeDetailModal();
                         this.closeFormModal();
+                        this.closeNewSermonChoiceModal();
                         await auth.signOut();
                         this.showToast('Sessão encerrada.');
                     } catch (error) {
@@ -1189,7 +1296,7 @@ service cloud.firestore {
                             .toUpperCase();
 
                         badge.className = 'text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 inline-flex items-center gap-1.5';
-                        badge.innerHTML = `<i class="fa-solid fa-cloud text-[10px]"></i><span>Nuvem Sincronizada</span>`;
+                        badge.innerHTML = `<i class="fa-solid fa-cloud text-[10px]"></i><span>Sync Automático</span>`;
 
                         const photoHtml = user.photoURL
                             ? `<img src="${this.escapeHtml(user.photoURL)}" alt="${this.escapeHtml(fullName)}" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" class="w-7 h-7 rounded-full object-cover border border-parchment-300">
@@ -1219,6 +1326,300 @@ service cloud.firestore {
                                 <span>Entrar com Google</span>
                             </button>
                         `;
+                    }
+                }
+
+                /* =============================================================
+                   GOOGLE IDENTITY SERVICES (TOKEN EM MEMÓRIA) + DRIVE + PICKER
+                ============================================================= */
+                async requestDriveAccessToken() {
+                    const now = Date.now();
+                    // Reutiliza token válido apenas da memória (expira ~1h)
+                    if (this.driveTokenMemory.accessToken && now < this.driveTokenMemory.expiresAt - 60000) {
+                        return this.driveTokenMemory.accessToken;
+                    }
+
+                    if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
+                        throw new Error('Google Identity Services ainda não carregou. Recarregue a página e tente novamente.');
+                    }
+
+                    const loginHint = this.state.currentUser?.email || '';
+
+                    return new Promise((resolve, reject) => {
+                        const tokenClient = window.google.accounts.oauth2.initTokenClient({
+                            client_id: DRIVE_CONFIG.clientId,
+                            scope: DRIVE_CONFIG.scope,
+                            hint: loginHint,
+                            callback: (response) => {
+                                if (response && response.error) {
+                                    reject(new Error(response.error_description || response.error));
+                                    return;
+                                }
+                                if (!response || !response.access_token) {
+                                    reject(new Error('Token do Google Drive não retornado.'));
+                                    return;
+                                }
+                                const expiresInSec = Number(response.expires_in || 3600);
+                                this.driveTokenMemory = {
+                                    accessToken: response.access_token,
+                                    expiresAt: Date.now() + expiresInSec * 1000
+                                };
+                                resolve(response.access_token);
+                            }
+                        });
+
+                        tokenClient.requestAccessToken({ prompt: this.driveTokenMemory.accessToken ? '' : 'consent' });
+                    });
+                }
+
+                async _ensurePickerApiLoaded() {
+                    if (this.pickerApiLoaded && window.google && window.google.picker) {
+                        return;
+                    }
+                    if (!window.gapi) {
+                        throw new Error('API do Google (gapi) não carregou ainda.');
+                    }
+
+                    await new Promise((resolve, reject) => {
+                        window.gapi.load('picker', {
+                            callback: () => {
+                                this.pickerApiLoaded = true;
+                                resolve();
+                            },
+                            onerror: () => reject(new Error('Falha ao carregar Google Picker API.'))
+                        });
+                    });
+                }
+
+                async _getOrCreatePreacherFolder(accessToken) {
+                    if (this.repo.mode === 'cloud' && this.repo.userId) {
+                        const savedFolderId = await this.repo.getDriveFolderId();
+                        if (savedFolderId) {
+                            // Verifica se a pasta ainda existe e não foi excluída na lixeira
+                            const checkRes = await fetch(
+                                `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(savedFolderId)}?fields=id,trashed`,
+                                { headers: { Authorization: `Bearer ${accessToken}` } }
+                            );
+                            if (checkRes.ok) {
+                                const checkData = await checkRes.json();
+                                if (!checkData.trashed && checkData.id) {
+                                    return checkData.id;
+                                }
+                            }
+                        }
+                    }
+
+                    const createFolderRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+                        method: 'POST',
+                        headers: {
+                            Authorization: `Bearer ${accessToken}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            name: DRIVE_CONFIG.folderName,
+                            mimeType: 'application/vnd.google-apps.folder'
+                        })
+                    });
+
+                    if (!createFolderRes.ok) {
+                        const errText = await createFolderRes.text();
+                        throw new Error(`Não foi possível criar a pasta no Drive (${createFolderRes.status}): ${errText}`);
+                    }
+
+                    const folderData = await createFolderRes.json();
+                    if (this.repo.mode === 'cloud' && this.repo.userId) {
+                        await this.repo.saveDriveFolderId(folderData.id);
+                    }
+                    return folderData.id;
+                }
+
+                async createNewSermonDocAndCard() {
+                    const titleInput = document.getElementById('quickNewDocTitleInput');
+                    const docTitle = (titleInput.value || '').trim() || `Sermão — ${new Date().toLocaleDateString('pt-BR')}`;
+                    const btn = document.getElementById('createDocAndCardBtn');
+
+                    btn.disabled = true;
+                    const originalHtml = btn.innerHTML;
+                    btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i><span>Criando...</span>`;
+
+                    try {
+                        const accessToken = await this.requestDriveAccessToken();
+                        const folderId = await this._getOrCreatePreacherFolder(accessToken);
+
+                        const createDocRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name,webViewLink', {
+                            method: 'POST',
+                            headers: {
+                                Authorization: `Bearer ${accessToken}`,
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({
+                                name: docTitle,
+                                mimeType: 'application/vnd.google-apps.document',
+                                parents: [folderId]
+                            })
+                        });
+
+                        if (!createDocRes.ok) {
+                            const errText = await createDocRes.text();
+                            throw new Error(`Falha ao criar documento no Drive (${createDocRes.status}): ${errText}`);
+                        }
+
+                        const docFile = await createDocRes.json();
+                        const webViewLink = docFile.webViewLink || `https://docs.google.com/document/d/${docFile.id}/edit`;
+
+                        const createdSermonId = await this.repo.save({
+                            title: docTitle,
+                            scripture: '',
+                            series: '',
+                            tags: [],
+                            status: 'Rascunho',
+                            driveUrl: webViewLink,
+                            driveFileId: docFile.id,
+                            driveFolderId: folderId,
+                            summary: ''
+                        });
+
+                        titleInput.value = '';
+                        this.closeNewSermonChoiceModal();
+                        this.renderAll();
+
+                        // Abre o Google Docs em nova aba para o pregador escrever imediatamente
+                        window.open(webViewLink, '_blank', 'noopener,noreferrer');
+                        this.showToast('Documento criado no Drive e card adicionado à estante!');
+
+                        if (createdSermonId) {
+                            this.openFormModal(createdSermonId);
+                        }
+                    } catch (error) {
+                        console.error('Erro ao criar novo sermão no Drive:', error);
+                        if (error.message && error.message.toLowerCase().includes('permission')) {
+                            document.getElementById('firestoreRulesBanner').classList.remove('hidden');
+                        }
+                        this.showToast(error.message || 'Não foi possível criar o documento no Drive.', 'error');
+                    } finally {
+                        btn.disabled = false;
+                        btn.innerHTML = originalHtml;
+                    }
+                }
+
+                async openDrivePicker() {
+                    const btn = document.getElementById('pickDriveFileBtn');
+                    btn.disabled = true;
+
+                    try {
+                        const accessToken = await this.requestDriveAccessToken();
+                        await this._ensurePickerApiLoaded();
+
+                        const picker = new window.google.picker.PickerBuilder()
+                            .setAppId(DRIVE_CONFIG.appId)
+                            .setDeveloperKey(DRIVE_CONFIG.pickerApiKey)
+                            .setOAuthToken(accessToken)
+                            .setOrigin(window.location.origin)
+                            .addView(new window.google.picker.DocsView().setIncludeFolders(true))
+                            .setCallback((data) => {
+                                if (data.action === window.google.picker.Action.PICKED && data.docs && data.docs.length > 0) {
+                                    const picked = data.docs[0];
+                                    const url = picked.url || `https://drive.google.com/file/d/${picked.id}/view`;
+                                    document.getElementById('driveUrlInput').value = url;
+                                    document.getElementById('driveFileIdInput').value = picked.id || '';
+
+                                    const titleField = document.getElementById('titleInput');
+                                    if (!titleField.value.trim() && picked.name) {
+                                        titleField.value = picked.name.replace(/\.(docx|doc|txt|md|pdf)$/i, '');
+                                    }
+                                    this.showToast(`Arquivo "${picked.name}" vinculado!`);
+                                }
+                            })
+                            .build();
+
+                        picker.setVisible(true);
+                    } catch (error) {
+                        console.error('Erro ao abrir Google Picker:', error);
+                        this.showToast(error.message || 'Não foi possível abrir o seletor do Google Drive.', 'error');
+                    } finally {
+                        btn.disabled = false;
+                    }
+                }
+
+                _extractDriveFileId(urlOrId) {
+                    if (!urlOrId) return '';
+                    const trimmed = urlOrId.trim();
+                    if (/^[a-zA-Z0-9_-]{20,}$/.test(trimmed)) return trimmed;
+
+                    const patterns = [
+                        /\/document\/d\/([a-zA-Z0-9_-]+)/,
+                        /\/file\/d\/([a-zA-Z0-9_-]+)/,
+                        /[?&]id=([a-zA-Z0-9_-]+)/
+                    ];
+                    for (const regex of patterns) {
+                        const match = trimmed.match(regex);
+                        if (match && match[1]) return match[1];
+                    }
+                    return '';
+                }
+
+                handleDriveUrlManualInput() {
+                    const url = document.getElementById('driveUrlInput').value;
+                    const extractedId = this._extractDriveFileId(url);
+                    if (extractedId) {
+                        document.getElementById('driveFileIdInput').value = extractedId;
+                    }
+                }
+
+                async fetchTextFromDriveLink() {
+                    const urlVal = document.getElementById('driveUrlInput').value.trim();
+                    const fileId = document.getElementById('driveFileIdInput').value.trim() || this._extractDriveFileId(urlVal);
+
+                    if (!fileId) {
+                        this.showToast('Vincule um arquivo do Drive ou cole um link válido primeiro.', 'error');
+                        return;
+                    }
+
+                    const btn = document.getElementById('fetchDriveTextBtn');
+                    btn.disabled = true;
+                    const originalHtml = btn.innerHTML;
+                    btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i><span>Lendo...</span>`;
+
+                    try {
+                        const accessToken = await this.requestDriveAccessToken();
+                        const metaRes = await fetch(
+                            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType`,
+                            { headers: { Authorization: `Bearer ${accessToken}` } }
+                        );
+                        if (!metaRes.ok) {
+                            throw new Error(`Sem acesso ao arquivo no Drive (${metaRes.status}).`);
+                        }
+                        const meta = await metaRes.json();
+
+                        let extractedText = '';
+                        if (meta.mimeType === 'application/vnd.google-apps.document') {
+                            const exportRes = await fetch(
+                                `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/export?mimeType=text/plain`,
+                                { headers: { Authorization: `Bearer ${accessToken}` } }
+                            );
+                            if (!exportRes.ok) throw new Error('Não foi possível exportar o texto do Google Docs.');
+                            extractedText = await exportRes.text();
+                        } else {
+                            const mediaRes = await fetch(
+                                `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
+                                { headers: { Authorization: `Bearer ${accessToken}` } }
+                            );
+                            if (!mediaRes.ok) throw new Error('Não foi possível ler o conteúdo do arquivo.');
+                            extractedText = await mediaRes.text();
+                        }
+
+                        if (!extractedText || !extractedText.trim()) {
+                            throw new Error('O documento está vazio.');
+                        }
+
+                        document.getElementById('aiRawSermonInput').value = extractedText.trim();
+                        this.showToast(`Texto de "${meta.name}" carregado para catalogação!`);
+                    } catch (error) {
+                        console.error('Erro ao ler texto do Drive:', error);
+                        this.showToast(error.message || 'Erro ao ler documento do Drive.', 'error');
+                    } finally {
+                        btn.disabled = false;
+                        btn.innerHTML = originalHtml;
                     }
                 }
 
@@ -1479,9 +1880,9 @@ service cloud.firestore {
                                 <p class="text-sm text-parchment-800/70 max-w-md mx-auto">
                                     Ajuste os filtros de busca ou cadastre uma nova mensagem na sua estante.
                                 </p>
-                                <button type="button" onclick="app.openFormModal()"
+                                <button type="button" onclick="app.openNewSermonChoiceModal()"
                                     class="mt-2 px-4 py-2 rounded-xl text-sm font-medium bg-wood-700 hover:bg-wood-800 text-parchment-50 transition inline-flex items-center gap-2 cursor-pointer">
-                                    <i class="fa-solid fa-plus"></i> Adicionar Sermão
+                                    <i class="fa-solid fa-plus"></i> Novo Sermão
                                 </button>
                             </div>
                         `;
@@ -1689,15 +2090,39 @@ service cloud.firestore {
                 }
 
                 /* =============================================================
+                   MODAL 0: ESCOLHA INICIAL DE NOVO SERMÃO
+                ============================================================= */
+                openNewSermonChoiceModal() {
+                    document.getElementById('quickNewDocTitleInput').value = '';
+                    const modal = document.getElementById('newSermonChoiceModal');
+                    modal.classList.remove('hidden');
+                    modal.classList.add('flex');
+                    document.getElementById('quickNewDocTitleInput').focus();
+                }
+
+                closeNewSermonChoiceModal() {
+                    const modal = document.getElementById('newSermonChoiceModal');
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                }
+
+                startLinkExistingFromChoice() {
+                    this.closeNewSermonChoiceModal();
+                    this.openFormModal(null, { triggerPicker: true });
+                }
+
+                /* =============================================================
                    MODAL 1: CADASTRO / EDIÇÃO + BIBLIOTECÁRIO DIGITAL (IA)
                 ============================================================= */
-                openFormModal(sermonId = null) {
+                openFormModal(sermonId = null, options = {}) {
                     const modal = document.getElementById('formModal');
                     const form = document.getElementById('sermonForm');
                     const titleEl = document.getElementById('formModalTitle');
 
                     form.reset();
                     document.getElementById('sermonId').value = '';
+                    document.getElementById('driveFileIdInput').value = '';
+                    document.getElementById('driveFolderIdInput').value = '';
                     document.getElementById('aiRawSermonInput').value = '';
 
                     if (sermonId) {
@@ -1711,6 +2136,8 @@ service cloud.firestore {
                         document.getElementById('statusInput').value = sermon.status || 'Rascunho';
                         document.getElementById('tagsInput').value = (sermon.tags || []).join(', ');
                         document.getElementById('driveUrlInput').value = sermon.driveUrl || '';
+                        document.getElementById('driveFileIdInput').value = sermon.driveFileId || this._extractDriveFileId(sermon.driveUrl || '');
+                        document.getElementById('driveFolderIdInput').value = sermon.driveFolderId || '';
                         document.getElementById('summaryInput').value = sermon.summary || '';
                     } else {
                         titleEl.textContent = 'Catalogar Novo Sermão';
@@ -1720,6 +2147,10 @@ service cloud.firestore {
                     modal.classList.remove('hidden');
                     modal.classList.add('flex');
                     document.getElementById('titleInput').focus();
+
+                    if (options.triggerPicker) {
+                        setTimeout(() => this.openDrivePicker(), 120);
+                    }
                 }
 
                 closeFormModal() {
@@ -1767,11 +2198,7 @@ service cloud.firestore {
                 _refreshApiKeyUI() {
                     const hasKey = Boolean(localStorage.getItem(GEMINI_API_KEY_STORAGE));
                     const label = document.getElementById('apiKeyStatusLabel');
-                    if (hasKey) {
-                        label.textContent = 'Gemini API Ativa';
-                    } else {
-                        label.textContent = 'Configurar Chave API';
-                    }
+                    label.textContent = hasKey ? 'Gemini API Ativa' : 'Configurar Chave API';
                 }
 
                 handleAiFileUpload(event) {
@@ -1790,7 +2217,7 @@ service cloud.firestore {
                 async analyzeSermonWithAI() {
                     const rawText = document.getElementById('aiRawSermonInput').value.trim();
                     if (!rawText) {
-                        this.showToast('Cole o texto/esboço ou carregue um arquivo .txt/.md primeiro.', 'error');
+                        this.showToast('Cole o texto/esboço, leia do Drive ou carregue um arquivo .txt/.md.', 'error');
                         return;
                     }
 
@@ -1938,6 +2365,10 @@ service cloud.firestore {
                         .map(t => t.trim())
                         .filter(Boolean);
 
+                    const driveUrl = document.getElementById('driveUrlInput').value.trim();
+                    const driveFileId = document.getElementById('driveFileIdInput').value.trim() || this._extractDriveFileId(driveUrl);
+                    const driveFolderId = document.getElementById('driveFolderIdInput').value.trim();
+
                     const payload = {
                         id,
                         title: document.getElementById('titleInput').value.trim(),
@@ -1945,7 +2376,9 @@ service cloud.firestore {
                         series: document.getElementById('seriesInput').value.trim(),
                         status: document.getElementById('statusInput').value,
                         tags,
-                        driveUrl: document.getElementById('driveUrlInput').value.trim(),
+                        driveUrl,
+                        driveFileId,
+                        driveFolderId,
                         summary: document.getElementById('summaryInput').value.trim()
                     };
 
@@ -2151,52 +2584,6 @@ service cloud.firestore {
                 }
 
                 /* =============================================================
-                   BACKUP JSON (EXPORTAR / IMPORTAR)
-                ============================================================= */
-                exportBackup() {
-                    const data = {
-                        exportedAt: new Date().toISOString(),
-                        app: 'Estante Virtual de Sermões (Estante Homilética)',
-                        sermons: this.repo.getAll()
-                    };
-                    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `estante-sermoes-backup-${new Date().toISOString().slice(0, 10)}.json`;
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
-                    URL.revokeObjectURL(url);
-                    this.showToast('Backup JSON exportado!');
-                }
-
-                importBackup(event) {
-                    const file = event.target.files[0];
-                    if (!file) return;
-
-                    const reader = new FileReader();
-                    reader.onload = async (e) => {
-                        try {
-                            const parsed = JSON.parse(e.target.result);
-                            const list = Array.isArray(parsed) ? parsed : parsed.sermons;
-                            if (!Array.isArray(list)) {
-                                throw new Error('Estrutura JSON inválida');
-                            }
-                            await this.repo.importBatch(list);
-                            this.renderAll();
-                            this.showToast(`${list.length} sermão(ões) importado(s)!`);
-                        } catch (error) {
-                            console.error('Erro ao importar JSON:', error);
-                            this.showToast('Arquivo JSON inválido ou erro de permissão.', 'error');
-                        } finally {
-                            event.target.value = '';
-                        }
-                    };
-                    reader.readAsText(file);
-                }
-
-                /* =============================================================
                    UTILITÁRIOS DE SEGURANÇA HTML E TOAST
                 ============================================================= */
                 escapeHtml(str) {
@@ -2229,7 +2616,6 @@ service cloud.firestore {
                 }
             }
 
-            // Instância global acessível para todos os handlers onclick e eventos do DOM
             window.app = new HomiliaShelfApp();
         })();
     </script>
