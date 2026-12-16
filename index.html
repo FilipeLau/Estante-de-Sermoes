@@ -400,7 +400,7 @@ service cloud.firestore {
                     <div class="flex-1">
                         <h3 class="text-sm font-bold text-parchment-900">Vincular sermão existente</h3>
                         <p class="text-xs text-parchment-800/75 mt-0.5">
-                            Selecione um arquivo do seu Google Drive, cole um link ou use o Bibliotecário Digital (IA) para catalogar.
+                            Selecione um arquivo do Drive: o app copia o texto para o Bibliotecário Digital (IA) e já preenche os campos automaticamente.
                         </p>
                     </div>
                 </button>
@@ -440,7 +440,7 @@ service cloud.firestore {
                                     Bibliotecário Digital (Catalogação com IA)
                                 </h3>
                                 <p class="text-[11px] text-amber-900/75">
-                                    Puxe do Drive, cole o rascunho ou importe .txt/.md para preencher os campos automaticamente.
+                                    Ao vincular do Drive, o texto é copiado aqui e analisado automaticamente para preencher os campos.
                                 </p>
                             </div>
                         </div>
@@ -482,8 +482,8 @@ service cloud.firestore {
                         </p>
                     </div>
 
-                    <textarea id="aiRawSermonInput" rows="3"
-                        placeholder="Cole aqui o texto ou esboço do sermão para a IA catalogar..."
+                    <textarea id="aiRawSermonInput" rows="4"
+                        placeholder="O conteúdo do documento do Drive será colado aqui automaticamente ao vincular, ou você pode colar/importar manualmente..."
                         class="w-full px-3 py-2 bg-white border border-amber-200 rounded-lg text-xs text-parchment-900 placeholder-parchment-800/45 focus:outline-none focus:ring-2 focus:ring-amber-500/40"></textarea>
 
                     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -495,10 +495,10 @@ service cloud.firestore {
                                     onchange="app.handleAiFileUpload(event)">
                             </label>
 
-                            <button type="button" id="fetchDriveTextBtn" onclick="app.fetchTextFromDriveLink()"
+                            <button type="button" id="fetchDriveTextBtn" onclick="app.fetchTextFromDriveLink(true)"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-amber-100/60 text-amber-900 border border-amber-200 cursor-pointer transition">
                                 <i class="fa-brands fa-google-drive text-amber-700"></i>
-                                <span>Ler texto do Drive</span>
+                                <span>Ler e Analisar do Drive</span>
                             </button>
                         </div>
 
@@ -753,7 +753,6 @@ service cloud.firestore {
             const auth = firebase.auth();
             const db = firebase.firestore();
 
-            // Persistência offline nativa do Firestore (sincronização automática online/offline)
             db.enablePersistence({ synchronizeTabs: true }).catch((err) => {
                 if (err.code === 'failed-precondition') {
                     console.warn('Persistência offline ativa em outra aba.');
@@ -769,13 +768,9 @@ service cloud.firestore {
             const LEGACY_LOCAL_KEY = 'homilia_shelf_sermons_v1';
             const GEMINI_API_KEY_STORAGE = 'homilia_shelf_gemini_api_key_v1';
 
-            /**
-             * Camada de Dados: Firestore (`users/{uid}/sermons` e `users/{uid}/config/drive`)
-             * com suporte a modo local/migração.
-             */
             class SermonRepository {
                 constructor() {
-                    this.mode = 'local'; // 'cloud' | 'local'
+                    this.mode = 'local';
                     this.userId = null;
                     this.sermonsCache = [];
                     this.unsubscribeSnapshot = null;
@@ -1086,16 +1081,13 @@ service cloud.firestore {
                 }
             }
 
-            /**
-             * Controlador Principal da Aplicação
-             */
             class HomiliaShelfApp {
                 constructor() {
                     this.repo = new SermonRepository();
                     this.state = {
-                        authMode: 'checking', // 'checking' | 'unauthenticated' | 'cloud' | 'local'
+                        authMode: 'checking',
                         currentUser: null,
-                        viewMode: 'shelf', // 'shelf' | 'list'
+                        viewMode: 'shelf',
                         searchQuery: '',
                         statusFilter: 'ALL',
                         themeFilter: 'ALL',
@@ -1103,7 +1095,6 @@ service cloud.firestore {
                         isLoadingCloud: false
                     };
 
-                    // Token do Google Drive mantido EXCLUSIVAMENTE em memória (nunca no localStorage)
                     this.driveTokenMemory = {
                         accessToken: null,
                         expiresAt: 0
@@ -1334,7 +1325,6 @@ service cloud.firestore {
                 ============================================================= */
                 async requestDriveAccessToken() {
                     const now = Date.now();
-                    // Reutiliza token válido apenas da memória (expira ~1h)
                     if (this.driveTokenMemory.accessToken && now < this.driveTokenMemory.expiresAt - 60000) {
                         return this.driveTokenMemory.accessToken;
                     }
@@ -1395,7 +1385,6 @@ service cloud.firestore {
                     if (this.repo.mode === 'cloud' && this.repo.userId) {
                         const savedFolderId = await this.repo.getDriveFolderId();
                         if (savedFolderId) {
-                            // Verifica se a pasta ainda existe e não foi excluída na lixeira
                             const checkRes = await fetch(
                                 `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(savedFolderId)}?fields=id,trashed`,
                                 { headers: { Authorization: `Bearer ${accessToken}` } }
@@ -1483,7 +1472,6 @@ service cloud.firestore {
                         this.closeNewSermonChoiceModal();
                         this.renderAll();
 
-                        // Abre o Google Docs em nova aba para o pregador escrever imediatamente
                         window.open(webViewLink, '_blank', 'noopener,noreferrer');
                         this.showToast('Documento criado no Drive e card adicionado à estante!');
 
@@ -1516,7 +1504,7 @@ service cloud.firestore {
                             .setOAuthToken(accessToken)
                             .setOrigin(window.location.origin)
                             .addView(new window.google.picker.DocsView().setIncludeFolders(true))
-                            .setCallback((data) => {
+                            .setCallback(async (data) => {
                                 if (data.action === window.google.picker.Action.PICKED && data.docs && data.docs.length > 0) {
                                     const picked = data.docs[0];
                                     const url = picked.url || `https://drive.google.com/file/d/${picked.id}/view`;
@@ -1527,7 +1515,9 @@ service cloud.firestore {
                                     if (!titleField.value.trim() && picked.name) {
                                         titleField.value = picked.name.replace(/\.(docx|doc|txt|md|pdf)$/i, '');
                                     }
-                                    this.showToast(`Arquivo "${picked.name}" vinculado!`);
+
+                                    this.showToast(`Arquivo "${picked.name}" vinculado! Lendo conteúdo para a IA...`);
+                                    await this.fetchTextFromDriveLink(true, picked.id, accessToken);
                                 }
                             })
                             .build();
@@ -1566,9 +1556,9 @@ service cloud.firestore {
                     }
                 }
 
-                async fetchTextFromDriveLink() {
+                async fetchTextFromDriveLink(autoAnalyze = true, explicitFileId = null, existingToken = null) {
                     const urlVal = document.getElementById('driveUrlInput').value.trim();
-                    const fileId = document.getElementById('driveFileIdInput').value.trim() || this._extractDriveFileId(urlVal);
+                    const fileId = explicitFileId || document.getElementById('driveFileIdInput').value.trim() || this._extractDriveFileId(urlVal);
 
                     if (!fileId) {
                         this.showToast('Vincule um arquivo do Drive ou cole um link válido primeiro.', 'error');
@@ -1581,7 +1571,7 @@ service cloud.firestore {
                     btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i><span>Lendo...</span>`;
 
                     try {
-                        const accessToken = await this.requestDriveAccessToken();
+                        const accessToken = existingToken || await this.requestDriveAccessToken();
                         const metaRes = await fetch(
                             `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType`,
                             { headers: { Authorization: `Bearer ${accessToken}` } }
@@ -1604,16 +1594,23 @@ service cloud.firestore {
                                 `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
                                 { headers: { Authorization: `Bearer ${accessToken}` } }
                             );
-                            if (!mediaRes.ok) throw new Error('Não foi possível ler o conteúdo do arquivo.');
-                            extractedText = await mediaRes.text();
+                            if (mediaRes.ok) {
+                                extractedText = await mediaRes.text();
+                            }
                         }
 
                         if (!extractedText || !extractedText.trim()) {
-                            throw new Error('O documento está vazio.');
+                            throw new Error('Não foi possível extrair texto legível deste arquivo. Tente um Google Docs, .txt ou .md.');
                         }
 
-                        document.getElementById('aiRawSermonInput').value = extractedText.trim();
-                        this.showToast(`Texto de "${meta.name}" carregado para catalogação!`);
+                        const cleanText = extractedText.trim();
+                        document.getElementById('aiRawSermonInput').value = cleanText;
+
+                        if (autoAnalyze) {
+                            await this.analyzeSermonWithAI(cleanText);
+                        } else {
+                            this.showToast(`Texto de "${meta.name}" colado no Bibliotecário Digital!`);
+                        }
                     } catch (error) {
                         console.error('Erro ao ler texto do Drive:', error);
                         this.showToast(error.message || 'Erro ao ler documento do Drive.', 'error');
@@ -2214,8 +2211,8 @@ service cloud.firestore {
                     event.target.value = '';
                 }
 
-                async analyzeSermonWithAI() {
-                    const rawText = document.getElementById('aiRawSermonInput').value.trim();
+                async analyzeSermonWithAI(overrideText = null) {
+                    const rawText = (overrideText !== null ? overrideText : document.getElementById('aiRawSermonInput').value).trim();
                     if (!rawText) {
                         this.showToast('Cole o texto/esboço, leia do Drive ou carregue um arquivo .txt/.md.', 'error');
                         return;
