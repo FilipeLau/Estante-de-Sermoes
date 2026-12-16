@@ -1,0 +1,2062 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HomiliaShelf — Estante Virtual de Sermões</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter e Lora (para estética literária/editorial) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <!-- Font Awesome para ícones limpos -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Lora', 'serif'],
+                    },
+                    colors: {
+                        parchment: {
+                            50: '#FDFBF7',
+                            100: '#F7F3EB',
+                            200: '#EFE7D6',
+                            300: '#E2D4B7',
+                            800: '#4A3F35',
+                            900: '#2C241E',
+                        },
+                        wood: {
+                            600: '#8C6239',
+                            700: '#6F4E2E',
+                            800: '#543A22',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Estilização sutil da barra de rolagem e efeitos de lombada de livro */
+        body {
+            background-color: #F7F3EB;
+            color: #2C241E;
+        }
+
+        .book-card {
+            transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+        }
+
+        .book-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 24px -8px rgba(44, 36, 30, 0.14);
+        }
+
+        /* Textura sutil de lombada lateral nos cards */
+        .book-spine {
+            box-shadow: inset -4px 0 8px rgba(0, 0, 0, 0.12);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #EFE7D6;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #C7B699;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #A69273;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-amber-200 selection:text-parchment-900">
+
+    <!-- Notificação Toast Flutuante (Substitui alert()) -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- =====================================================================
+         TELA DE BOAS-VINDAS / LOGIN COM GOOGLE
+    ====================================================================== -->
+    <div id="authScreen" class="fixed inset-0 z-50 bg-parchment-100 flex items-center justify-center p-4 overflow-y-auto">
+        <div class="max-w-md w-full bg-parchment-50 border border-parchment-200 rounded-3xl shadow-xl overflow-hidden">
+            <!-- Faixa decorativa superior -->
+            <div class="h-2.5 w-full bg-gradient-to-r from-wood-800 via-wood-600 to-amber-700"></div>
+
+            <div class="p-8 text-center space-y-6">
+                <div class="w-16 h-16 rounded-2xl bg-wood-700 text-parchment-50 flex items-center justify-center mx-auto shadow-md">
+                    <i class="fa-solid fa-book-bible text-2xl"></i>
+                </div>
+
+                <div class="space-y-2">
+                    <span class="inline-block text-[11px] font-semibold uppercase tracking-widest text-wood-700 bg-wood-600/10 px-3 py-1 rounded-full">
+                        Nuvem & Sincronização
+                    </span>
+                    <h1 class="font-serif text-2xl sm:text-3xl font-bold text-parchment-900">
+                        Estante Homilética
+                    </h1>
+                    <p class="text-sm text-parchment-800/75 leading-relaxed">
+                        Organize suas mensagens, acompanhe seu histórico de púlpito e catalogue esboços com ajuda da IA — sincronizado em todos os seus dispositivos.
+                    </p>
+                </div>
+
+                <!-- Alerta Dinâmico de Erro de Autenticação (ex: unauthorized-domain) -->
+                <div id="authErrorBox" class="hidden text-left bg-rose-50 border border-rose-200 rounded-2xl p-4 text-xs text-rose-900 space-y-1.5">
+                    <div class="font-bold flex items-center gap-1.5 text-rose-800">
+                        <i class="fa-solid fa-circle-exclamation"></i>
+                        <span id="authErrorTitle">Não foi possível entrar</span>
+                    </div>
+                    <p id="authErrorMessage" class="leading-relaxed text-rose-800/90"></p>
+                </div>
+
+                <!-- Botão Principal: Entrar com Google -->
+                <div class="space-y-3 pt-1">
+                    <button type="button" id="googleLoginBtn" onclick="app.signInWithGoogle()"
+                        class="w-full py-3.5 px-5 bg-white hover:bg-parchment-100/80 text-parchment-900 font-semibold text-sm rounded-2xl border border-parchment-300 shadow-sm hover:shadow transition flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60">
+                        <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+                            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+                            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+                            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+                        </svg>
+                        <span id="googleLoginBtnText">Entrar com Google</span>
+                    </button>
+
+                    <button type="button" onclick="app.enterLocalMode()"
+                        class="w-full py-2.5 px-4 text-xs font-medium text-parchment-800/70 hover:text-parchment-900 hover:bg-parchment-200/50 rounded-xl transition cursor-pointer">
+                        Continuar apenas no modo local (sem nuvem)
+                    </button>
+                </div>
+
+                <p class="text-[11px] text-parchment-800/55 pt-2 border-t border-parchment-200/80">
+                    Cada pregador possui sua própria estante privada vinculada à sua conta Google.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cabeçalho Principal -->
+    <header class="bg-parchment-50 border-b border-parchment-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                
+                <!-- Identidade Visual -->
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-wood-700 text-parchment-50 flex items-center justify-center shadow-inner shrink-0">
+                        <i class="fa-solid fa-book-bible text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h1 class="font-serif text-xl sm:text-2xl font-bold text-parchment-900 tracking-tight">
+                                Estante Homilética
+                            </h1>
+                            <span id="syncStatusBadge" class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 inline-flex items-center gap-1.5">
+                                <i class="fa-solid fa-cloud text-[10px]"></i>
+                                <span>Conectando...</span>
+                            </span>
+                        </div>
+                        <p class="text-xs text-parchment-800/70">Catálogo pessoal de mensagens, esboços e histórico de púlpito</p>
+                    </div>
+                </div>
+
+                <!-- Ações Globais: Perfil do Pregador, Backup e Novo Sermão -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <!-- Perfil do Pregador Logado (ou indicador Modo Local) -->
+                    <div id="userProfileBar" class="flex items-center gap-2 bg-parchment-100/90 border border-parchment-200 rounded-xl px-2.5 py-1.5">
+                        <!-- Preenchido dinamicamente via JS -->
+                    </div>
+
+                    <!-- Botões discretos de Backup JSON -->
+                    <div class="flex items-center bg-parchment-100 rounded-lg p-1 border border-parchment-200">
+                        <button onclick="app.exportBackup()" title="Exportar dados em JSON"
+                            class="px-2.5 py-1.5 text-xs font-medium text-parchment-800 hover:bg-parchment-200/70 rounded-md transition flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-download text-wood-600"></i>
+                            <span class="hidden sm:inline">Exportar</span>
+                        </button>
+                        <div class="w-px h-4 bg-parchment-300 mx-0.5"></div>
+                        <label title="Importar arquivo JSON"
+                            class="px-2.5 py-1.5 text-xs font-medium text-parchment-800 hover:bg-parchment-200/70 rounded-md transition flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-upload text-wood-600"></i>
+                            <span class="hidden sm:inline">Importar</span>
+                            <input type="file" id="importFileInput" accept=".json" class="hidden" onchange="app.importBackup(event)">
+                        </label>
+                    </div>
+
+                    <!-- Botão Principal: Novo Sermão -->
+                    <button onclick="app.openFormModal()"
+                        class="bg-wood-700 hover:bg-wood-800 text-parchment-50 font-medium text-sm px-4 py-2.5 rounded-xl shadow-sm hover:shadow transition flex items-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Novo Sermão</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Banner de Alerta de Permissão do Firestore (Caso rules não tenham sido aplicadas) -->
+        <div id="firestoreRulesBanner" class="hidden bg-rose-50 border border-rose-200 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3">
+                    <div class="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                        <i class="fa-solid fa-shield-halved"></i>
+                    </div>
+                    <div class="space-y-1">
+                        <h3 class="text-sm font-bold text-rose-950">Permissão pendente no Cloud Firestore</h3>
+                        <p class="text-xs text-rose-900/85 leading-relaxed">
+                            O Firebase bloqueou a leitura/gravação porque as regras de segurança da coleção <code class="bg-rose-100 px-1.5 py-0.5 rounded font-mono">users/{userId}/sermons</code> ainda estão no modo padrão fechado. Cole a regra abaixo em <strong>Firebase Console &gt; Firestore Database &gt; Regras</strong> e clique em <strong>Publicar</strong>:
+                        </p>
+                    </div>
+                </div>
+                <button onclick="document.getElementById('firestoreRulesBanner').classList.add('hidden')" class="text-rose-800/60 hover:text-rose-950 p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <pre class="bg-parchment-900 text-amber-100 text-[11px] font-mono p-3.5 rounded-xl overflow-x-auto leading-relaxed">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/sermons/{sermonId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}</pre>
+        </div>
+
+        <!-- Banner Assistente de Migração Local -> Nuvem -->
+        <div id="migrationBanner" class="hidden bg-amber-50 border border-amber-300/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <div class="flex items-start sm:items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                </div>
+                <div>
+                    <h3 class="text-xs sm:text-sm font-bold text-amber-950" id="migrationBannerTitle">
+                        Encontramos sermões salvos localmente neste navegador!
+                    </h3>
+                    <p class="text-xs text-amber-900/80">
+                        Deseja importar esses registros para a sua estante privada na nuvem agora?
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 self-end sm:self-center shrink-0">
+                <button type="button" onclick="app.dismissMigrationBanner()"
+                    class="px-3 py-1.5 rounded-xl text-xs font-medium text-amber-900 hover:bg-amber-200/60 transition cursor-pointer">
+                    Agora não
+                </button>
+                <button type="button" id="migrateNowBtn" onclick="app.migrateLocalToCloud()"
+                    class="px-4 py-2 rounded-xl text-xs font-semibold bg-amber-700 hover:bg-amber-800 text-white shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <span>Importar para Nuvem</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Painel de Métricas Rápidas -->
+        <section id="statsBar" class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+            <!-- Preenchido via JS -->
+        </section>
+
+        <!-- Barra de Pesquisa, Filtros e Alternância de Visualização -->
+        <section class="bg-parchment-50 p-4 rounded-2xl border border-parchment-200 shadow-sm space-y-4">
+            <div class="flex flex-col lg:flex-row gap-3">
+                <!-- Campo de Busca -->
+                <div class="relative flex-1">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-parchment-800/40 text-sm"></i>
+                    <input type="text" id="searchInput" oninput="app.handleFilterChange()"
+                        placeholder="Buscar por título, passagem (ex: Romanos), tema, série ou igreja onde pregou..."
+                        class="w-full pl-10 pr-9 py-2.5 bg-parchment-100/70 border border-parchment-300 rounded-xl text-sm text-parchment-900 placeholder-parchment-800/50 focus:outline-none focus:ring-2 focus:ring-wood-600/40 focus:border-wood-600 transition">
+                    <button id="clearSearchBtn" onclick="app.clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-parchment-800/50 hover:text-parchment-900">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- Filtro por Tema (Select Dinâmico) -->
+                <div class="flex items-center gap-2 sm:w-auto">
+                    <select id="themeFilter" onchange="app.handleFilterChange()"
+                        class="w-full sm:w-48 px-3 py-2.5 bg-parchment-100/70 border border-parchment-300 rounded-xl text-sm text-parchment-900 focus:outline-none focus:ring-2 focus:ring-wood-600/40">
+                        <option value="ALL">Todos os Temas</option>
+                    </select>
+
+                    <!-- Alternador de Visualização (Estante vs Lista) -->
+                    <div class="flex bg-parchment-200/70 p-1 rounded-xl border border-parchment-300 shrink-0">
+                        <button id="viewShelfBtn" onclick="app.setViewMode('shelf')" title="Visualização em Estante"
+                            class="px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 bg-parchment-50 text-wood-800 shadow-sm">
+                            <i class="fa-solid fa-table-cells-large"></i>
+                            <span class="hidden sm:inline">Estante</span>
+                        </button>
+                        <button id="viewListBtn" onclick="app.setViewMode('list')" title="Visualização em Lista"
+                            class="px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 text-parchment-800/70 hover:text-parchment-900">
+                            <i class="fa-solid fa-list"></i>
+                            <span class="hidden sm:inline">Lista</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pílulas de Filtro Rápido por Status -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-parchment-200/70">
+                <div class="flex flex-wrap items-center gap-1.5" id="statusFilterPills">
+                    <button data-status="ALL" onclick="app.setStatusFilter('ALL')"
+                        class="status-pill active px-3 py-1 rounded-full text-xs font-medium transition bg-wood-700 text-parchment-50">
+                        Todos
+                    </button>
+                    <button data-status="Rascunho" onclick="app.setStatusFilter('Rascunho')"
+                        class="status-pill px-3 py-1 rounded-full text-xs font-medium transition bg-parchment-100 text-parchment-800 hover:bg-parchment-200">
+                        <i class="fa-solid fa-pen-ruler mr-1 text-amber-600"></i> Rascunho
+                    </button>
+                    <button data-status="Pronto" onclick="app.setStatusFilter('Pronto')"
+                        class="status-pill px-3 py-1 rounded-full text-xs font-medium transition bg-parchment-100 text-parchment-800 hover:bg-parchment-200">
+                        <i class="fa-solid fa-check-circle mr-1 text-emerald-600"></i> Pronto para pregar
+                    </button>
+                    <button data-status="Pregado" onclick="app.setStatusFilter('Pregado')"
+                        class="status-pill px-3 py-1 rounded-full text-xs font-medium transition bg-parchment-100 text-parchment-800 hover:bg-parchment-200">
+                        <i class="fa-solid fa-microphone-lines mr-1 text-indigo-600"></i> Já Pregado
+                    </button>
+                </div>
+
+                <span id="resultsCount" class="text-xs text-parchment-800/70 font-medium">
+                    Carregando estante...
+                </span>
+            </div>
+        </section>
+
+        <!-- Área Principal de Exibição (Estante ou Tabela) -->
+        <section id="sermonsContainer" class="min-h-[320px]">
+            <!-- Renderizado dinamicamente via JS -->
+        </section>
+
+    </main>
+
+    <!-- Rodapé Discreto -->
+    <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-parchment-800/60 border-t border-parchment-200/80 mt-8">
+        Estante Homilética • Os textos completos permanecem seguros no seu Google Drive.
+    </footer>
+
+    <!-- =====================================================================
+         MODAL 1: ADICIONAR / EDITAR SERMÃO
+    ====================================================================== -->
+    <div id="formModal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-parchment-900/50 backdrop-blur-xs overflow-y-auto">
+        <div class="bg-parchment-50 border border-parchment-200 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden my-8 animate-fade-in">
+            <!-- Cabeçalho do Modal -->
+            <div class="px-6 py-4 bg-parchment-100 border-b border-parchment-200 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-solid fa-feather-pointed text-wood-700"></i>
+                    <h2 id="formModalTitle" class="font-serif text-lg font-bold text-parchment-900">Catalogar Novo Sermão</h2>
+                </div>
+                <button onclick="app.closeFormModal()" class="w-8 h-8 rounded-lg hover:bg-parchment-200 text-parchment-800 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Formulário -->
+            <form id="sermonForm" onsubmit="app.handleFormSubmit(event)" class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+                <input type="hidden" id="sermonId">
+
+                <!-- =========================================================
+                     PAINEL DE CATALOGAÇÃO INTELIGENTE COM IA (GEMINI)
+                ========================================================== -->
+                <div class="bg-amber-50/90 border border-amber-200/90 rounded-xl p-4 space-y-3 shadow-2xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-lg bg-amber-600 text-white flex items-center justify-center text-xs shadow-2xs">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            </span>
+                            <div>
+                                <h3 class="text-xs font-bold uppercase tracking-wider text-amber-950">
+                                    Preencher automaticamente com IA (Bibliotecário Digital)
+                                </h3>
+                                <p class="text-[11px] text-amber-900/75">
+                                    Cole o rascunho do sermão ou envie um arquivo (.txt / .md) para extrair título, texto-base, temas e resumo.
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Botão Discreto: Configurar Chave API Gemini -->
+                        <button type="button" onclick="app.toggleApiKeyPanel()" id="apiKeySettingsBtn"
+                            title="Configurar Chave API gratuita do Google Gemini"
+                            class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/80 hover:bg-white text-amber-900 border border-amber-200 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-gear text-amber-700"></i>
+                            <span id="apiKeyStatusLabel">Configurar Chave API</span>
+                        </button>
+                    </div>
+
+                    <!-- Gaveta Oculta para Salvar a Chave API do Gemini -->
+                    <div id="apiKeyConfigPanel" class="hidden bg-white p-3 rounded-lg border border-amber-200 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[11px] font-semibold text-parchment-900">
+                                Chave API do Google AI Studio (Gemini)
+                            </label>
+                            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer"
+                                class="text-[11px] text-wood-700 hover:underline font-medium">
+                                Gerar chave gratuita <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                            </a>
+                        </div>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <input type="password" id="geminiApiKeyInput" placeholder="Cole sua chave AIzaSy... (fica salva apenas no seu navegador)"
+                                class="flex-1 px-3 py-1.5 bg-parchment-50 border border-parchment-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-amber-500/40">
+                            <div class="flex gap-1.5">
+                                <button type="button" onclick="app.saveGeminiApiKey()"
+                                    class="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-700 hover:bg-amber-800 text-white transition">
+                                    Salvar Chave
+                                </button>
+                                <button type="button" onclick="app.clearGeminiApiKey()"
+                                    class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-parchment-100 hover:bg-parchment-200 text-parchment-800 transition">
+                                    Limpar
+                                </button>
+                            </div>
+                        </div>
+                        <p class="text-[10px] text-parchment-800/65">
+                            Sem chave configurada, o sistema usa automaticamente um analisador local inteligente para demonstração.
+                        </p>
+                    </div>
+
+                    <!-- Área de Texto do Esboço / Sermão -->
+                    <div>
+                        <textarea id="aiRawSermonInput" rows="3"
+                            placeholder="Cole aqui o conteúdo, anotações ou esboço do seu sermão..."
+                            class="w-full px-3 py-2 bg-white border border-amber-200 rounded-lg text-xs text-parchment-900 placeholder-parchment-800/45 focus:outline-none focus:ring-2 focus:ring-amber-500/40"></textarea>
+                    </div>
+
+                    <!-- Barra de Ações da IA: Upload .txt/.md + Botão Analisar -->
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-amber-100/60 text-amber-900 border border-amber-200 cursor-pointer transition">
+                            <i class="fa-solid fa-file-lines text-amber-700"></i>
+                            <span>Carregar arquivo (.txt / .md)</span>
+                            <input type="file" id="aiFileUploadInput" accept=".txt,.md,text/plain,text/markdown" class="hidden"
+                                onchange="app.handleAiFileUpload(event)">
+                        </label>
+
+                        <button type="button" id="analyzeWithAiBtn" onclick="app.analyzeSermonWithAI()"
+                            class="px-4 py-2 rounded-lg text-xs font-semibold bg-amber-700 hover:bg-amber-800 text-white shadow-2xs transition flex items-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+                            <i id="analyzeBtnIcon" class="fa-solid fa-sparkles"></i>
+                            <span id="analyzeBtnText">Analisar e Preencher Campos</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <!-- Título -->
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-parchment-800 mb-1">
+                            Título do Sermão *
+                        </label>
+                        <input type="text" id="titleInput" required placeholder="Ex: A Graça que Transforma o Cotidiano"
+                            class="w-full px-3.5 py-2.5 bg-white border border-parchment-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-wood-600/40 focus:border-wood-600">
+                    </div>
+
+                    <!-- Texto Bíblico Base -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-parchment-800 mb-1">
+                            Texto Bíblico Base *
+                        </label>
+                        <input type="text" id="scriptureInput" required placeholder="Ex: Romanos 8:1-11"
+                            class="w-full px-3.5 py-2.5 bg-white border border-parchment-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-wood-600/40 focus:border-wood-600">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Série (Opcional) -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-parchment-800 mb-1">
+                            Série de Mensagens <span class="font-normal text-parchment-800/50">(Opcional)</span>
+                        </label>
+                        <input type="text" id="seriesInput" placeholder="Ex: Cartas da Prisão"
+                            class="w-full px-3.5 py-2.5 bg-white border border-parchment-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-wood-600/40 focus:border-wood-600">
+                    </div>
+
+                    <!-- Status -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-parchment-800 mb-1">
+                            Status de Preparo
+                        </label>
+                        <select id="statusInput"
+                            class="w-full px-3.5 py-2.5 bg-white border border-parchment-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-wood-600/40 focus:border-wood-600">
+                            <option value="Rascunho">Rascunho (Em estudo)</option>
+                            <option value="Pronto">Pronto para pregar</option>
+                            <option value="Pregado">Pregado</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Temas / Tags -->
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-parchment-800 mb-1">
+                        Temas / Tags <span class="font-normal text-parchment-800/60">(O primeiro tema define a cor da lombada)</span>
+                    </label>
+                    <input type="text" id="tagsInput" placeholder="Ex: Graça, Santificação, Vida Cristã"
+                        class="w-full px-3.5 py-2.5 bg-white border border-parchment-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-wood-600/40 focus:border-wood-600">
+                    
+                    <!-- Sugestões Clicáveis -->
+                    <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                        <span class="text-[11px] text-parchment-800/60 mr-1">Sugestões:</span>
+                        <button type="button" onclick="app.addSuggestedTag('Graça')" class="text-[11px] px-2 py-0.5 rounded-md bg-parchment-200/70 hover:bg-parchment-300 text-parchment-800 transition">+ Graça</button>
+                        <button type="button" onclick="app.addSuggestedTag('Família')" class="text-[11px] px-2 py-0.5 rounded-md bg-parchment-200/70 hover:bg-parchment-300 text-parchment-800 transition">+ Família</button>
+                        <button type="button" onclick="app.addSuggestedTag('Fé')" class="text-[11px] px-2 py-0.5 rounded-md bg-parchment-200/70 hover:bg-parchment-300 text-parchment-800 transition">+ Fé</button>
+                        <button type="button" onclick="app.addSuggestedTag('Oração')" class="text-[11px] px-2 py-0.5 rounded-md bg-parchment-200/70 hover:bg-parchment-300 text-parchment-800 transition">+ Oração</button>
+                        <button type="button" onclick="app.addSuggestedTag('Missões')" class="text-[11px] px-2 py-0.5 rounded-md bg-parchment-200/70 hover:bg-parchment-300 text-parchment-800 transition">+ Missões</button>
+                        <button type="button" onclick="app.addSuggestedTag('Liderança')" class="text-[11px] px-2 py-0.5 rounded-md bg-parchment-200/70 hover:bg-parchment-300 text-parchment-800 transition">+ Liderança</button>
+                        <button type="button" onclick="app.addSuggestedTag('Esperança')" class="text-[11px] px-2 py-0.5 rounded-md bg-parchment-200/70 hover:bg-parchment-300 text-parchment-800 transition">+ Esperança</button>
+                    </div>
+                </div>
+
+                <!-- Link do Google Drive -->
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-parchment-800 mb-1">
+                        Link do Documento no Google Drive
+                    </label>
+                    <div class="relative">
+                        <i class="fa-brands fa-google-drive absolute left-3.5 top-1/2 -translate-y-1/2 text-parchment-800/50"></i>
+                        <input type="url" id="driveUrlInput" placeholder="https://docs.google.com/document/d/..."
+                            class="w-full pl-10 pr-3.5 py-2.5 bg-white border border-parchment-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-wood-600/40 focus:border-wood-600">
+                    </div>
+                </div>
+
+                <!-- Resumo / Ideia Central -->
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-parchment-800 mb-1">
+                        Ideia Central / Esboço Rápido <span class="font-normal text-parchment-800/50">(Opcional)</span>
+                    </label>
+                    <textarea id="summaryInput" rows="3" placeholder="Anota a proposição principal ou os tópicos centrais para lembrar rápido do que trata este sermão..."
+                        class="w-full px-3.5 py-2.5 bg-white border border-parchment-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-wood-600/40 focus:border-wood-600"></textarea>
+                </div>
+
+                <!-- Botões de Ação -->
+                <div class="flex items-center justify-end gap-3 pt-4 border-t border-parchment-200">
+                    <button type="button" onclick="app.closeFormModal()"
+                        class="px-4 py-2.5 rounded-xl text-sm font-medium text-parchment-800 hover:bg-parchment-200/70 transition">
+                        Cancelar
+                    <!-- Botão Principal: Novo Sermão -->
+                    <button type="submit" id="saveSermonSubmitBtn"
+                        class="px-5 py-2.5 rounded-xl text-sm font-medium bg-wood-700 hover:bg-wood-800 text-parchment-50 shadow-sm transition flex items-center gap-2 cursor-pointer disabled:opacity-60">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>Salvar na Estante</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         MODAL 2: FICHA CATALOGRÁFICA E HISTÓRICO DE PREGAÇÕES
+    ====================================================================== -->
+    <div id="detailModal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-parchment-900/50 backdrop-blur-xs overflow-y-auto">
+        <div class="bg-parchment-50 border border-parchment-200 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden my-8">
+            <!-- Faixa Superior Colorida (Cor do Tema) -->
+            <div id="detailTopBanner" class="h-3 w-full bg-wood-700"></div>
+
+            <!-- Cabeçalho da Ficha -->
+            <div class="px-6 py-4 bg-parchment-100/80 border-b border-parchment-200 flex items-start justify-between gap-4">
+                <div>
+                    <div class="flex flex-wrap items-center gap-2 mb-1">
+                        <span id="detailScripture" class="font-serif font-semibold text-sm text-wood-700 bg-wood-600/10 px-2.5 py-0.5 rounded-md">
+                            Romanos 8:1-11
+                        </span>
+                        <span id="detailSeries" class="text-xs text-parchment-800/70 italic"></span>
+                        <span id="detailStatusBadge"></span>
+                    </div>
+                    <h2 id="detailTitle" class="font-serif text-xl sm:text-2xl font-bold text-parchment-900 leading-snug">
+                        Título do Sermão
+                    </h2>
+                </div>
+
+                <button onclick="app.closeDetailModal()" class="w-8 h-8 rounded-lg hover:bg-parchment-200 text-parchment-800 flex items-center justify-center shrink-0 transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Corpo da Ficha -->
+            <div class="p-6 max-h-[78vh] overflow-y-auto space-y-6">
+                
+                <!-- Barra de Ações Rápidas (Google Drive, Editar, Excluir) -->
+                <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-parchment-200">
+                    <div id="detailDriveContainer">
+                        <!-- Botão do Google Drive injetado via JS -->
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button id="detailEditBtn" class="px-3 py-2 rounded-lg text-xs font-medium bg-parchment-100 hover:bg-parchment-200 text-parchment-900 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-pen"></i> Editar Ficha
+                        </button>
+                        <button id="detailDeleteBtn" class="px-3 py-2 rounded-lg text-xs font-medium bg-rose-50 hover:bg-rose-100 text-rose-700 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-trash-can"></i> Excluir
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Confirmação Inline de Exclusão (Sem usar confirm() nativo) -->
+                <div id="deleteConfirmBox" class="hidden bg-rose-50 border border-rose-200 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="text-sm text-rose-900">
+                        <strong>Tem certeza que deseja remover este sermão da estante?</strong>
+                        <p class="text-xs text-rose-700">O arquivo no Google Drive não será afetado, mas o histórico aqui será perdido.</p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button onclick="app.toggleDeleteConfirm(false)" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-rose-200 text-rose-800 hover:bg-rose-100">
+                            Cancelar
+                        </button>
+                        <button id="confirmDeleteFinalBtn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-600 text-white hover:bg-rose-700">
+                            Sim, Excluir
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Resumo e Tags -->
+                <div class="space-y-3">
+                    <div>
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-parchment-800/70 mb-1.5">Ideia Central & Esboço</h3>
+                        <p id="detailSummary" class="text-sm text-parchment-900 bg-white p-4 rounded-xl border border-parchment-200 leading-relaxed whitespace-pre-line">
+                            Sem resumo cadastrado.
+                        </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-1.5" id="detailTags">
+                        <!-- Tags renderizadas via JS -->
+                    </div>
+                </div>
+
+                <!-- SEÇÃO: HISTÓRICO DE PREGAÇÕES -->
+                <div class="pt-4 border-t border-parchment-200 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-serif text-lg font-bold text-parchment-900 flex items-center gap-2">
+                                <i class="fa-solid fa-clock-rotate-left text-wood-700"></i>
+                                Histórico de Púlpito
+                            </h3>
+                            <p id="detailLastPreachedInfo" class="text-xs text-parchment-800/70">
+                                Ainda não foi pregado.
+                            </p>
+                        </div>
+
+                        <button onclick="app.togglePreachingForm()" id="togglePreachFormBtn"
+                            class="px-3.5 py-2 rounded-xl text-xs font-medium bg-wood-700 hover:bg-wood-800 text-parchment-50 transition flex items-center gap-1.5 self-start sm:self-auto">
+                            <i class="fa-solid fa-calendar-plus"></i>
+                            <span>Registrar Nova Pregação</span>
+                        </button>
+                    </div>
+
+                    <!-- Formulário Inline para Adicionar Pregação -->
+                    <form id="preachingLogForm" onsubmit="app.handleAddPreachingLog(event)"
+                        class="hidden bg-parchment-100 border border-parchment-300 rounded-xl p-4 space-y-3">
+                        <div class="text-xs font-semibold text-wood-800 uppercase tracking-wider">Novo Registro de Pregação</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-parchment-800 mb-1">Data *</label>
+                                <input type="date" id="logDateInput" required
+                                    class="w-full px-3 py-2 bg-white border border-parchment-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-wood-600/40">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-parchment-800 mb-1">Igreja / Evento / Local *</label>
+                                <input type="text" id="logLocationInput" required placeholder="Ex: Igreja Batista Central - Culto Noite"
+                                    class="w-full px-3 py-2 bg-white border border-parchment-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-wood-600/40">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-parchment-800 mb-1">Observações <span class="font-normal text-parchment-800/50">(Opcional)</span></label>
+                            <input type="text" id="logNotesInput" placeholder="Ex: Duração 38 min; boa receptividade na ilustração final"
+                                class="w-full px-3 py-2 bg-white border border-parchment-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-wood-600/40">
+                        </div>
+                        <div class="flex justify-end gap-2 pt-1">
+                            <button type="button" onclick="app.togglePreachingForm(false)" class="px-3 py-1.5 text-xs font-medium text-parchment-800 hover:bg-parchment-200 rounded-lg">
+                                Cancelar
+                            </button>
+                            <button type="submit" class="px-4 py-1.5 text-xs font-medium bg-wood-700 hover:bg-wood-800 text-white rounded-lg">
+                                Salvar Registro
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- Linha do Tempo das Pregações -->
+                    <div id="preachingHistoryList" class="space-y-2.5">
+                        <!-- Lista cronológica injetada via JS -->
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         JAVASCRIPT MODULAR (Firebase Auth + Cloud Firestore + Modo Local)
+    ====================================================================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import {
+            getAuth,
+            GoogleAuthProvider,
+            signInWithPopup,
+            signOut,
+            onAuthStateChanged
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore,
+            collection,
+            doc,
+            addDoc,
+            updateDoc,
+            deleteDoc,
+            onSnapshot,
+            writeBatch
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Configuração do projeto Firebase 'estante-de-sermoes'
+        const firebaseConfig = {
+            apiKey: "AIzaSyDOORQU-cL-5bsPM5wmjOMt8UM68sX20DM",
+            authDomain: "estante-de-sermoes.firebaseapp.com",
+            projectId: "estante-de-sermoes",
+            storageBucket: "estante-de-sermoes.firebasestorage.app",
+            messagingSenderId: "187663560698",
+            appId: "1:187663560698:web:d8e2d9eb340b8d4a83fe43",
+            measurementId: "G-4GL7K39VTT"
+        };
+
+        const firebaseApp = initializeApp(firebaseConfig);
+        const auth = getAuth(firebaseApp);
+        const db = getFirestore(firebaseApp);
+        const googleProvider = new GoogleAuthProvider();
+        googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+        // Chaves de armazenamento local (suporta tanto a chave atual quanto 'estante_sermoes_v1')
+        const PRIMARY_LOCAL_KEY = 'estante_sermoes_v1';
+        const LEGACY_LOCAL_KEY = 'homilia_shelf_sermons_v1';
+
+        /**
+         * ===================================================================
+         * CAMADA DE DADOS HÍBRIDA: SermonRepository
+         * -------------------------------------------------------------------
+         * Gerencia os sermões no Cloud Firestore (`users/{uid}/sermons`) com
+         * sincronização em tempo real (`onSnapshot`), mantendo suporte completo
+         * ao modo offline/local e migração de dados locais para a nuvem.
+         * ===================================================================
+         */
+        class SermonRepository {
+            constructor() {
+                this.mode = 'local'; // 'cloud' | 'local'
+                this.userId = null;
+                this.sermonsCache = [];
+                this.unsubscribeSnapshot = null;
+                this.onChangeCallback = null;
+                this.onPermissionErrorCallback = null;
+            }
+
+            /** Registra ouvintes para atualizar a interface quando os dados mudarem */
+            setListeners({ onChange, onPermissionError }) {
+                this.onChangeCallback = onChange;
+                this.onPermissionErrorCallback = onPermissionError;
+            }
+
+            /** Ativa o modo Cloud Firestore vinculado ao UID do pregador */
+            connectCloud(userId) {
+                this.disconnectCloud();
+                this.mode = 'cloud';
+                this.userId = userId;
+                this.sermonsCache = [];
+
+                const sermonsRef = collection(db, 'users', userId, 'sermons');
+
+                this.unsubscribeSnapshot = onSnapshot(
+                    sermonsRef,
+                    (snapshot) => {
+                        const list = [];
+                        snapshot.forEach((docSnap) => {
+                            list.push({
+                                id: docSnap.id,
+                                ...docSnap.data()
+                            });
+                        });
+
+                        // Ordena do mais recentemente atualizado para o mais antigo
+                        list.sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+                        this.sermonsCache = list;
+
+                        if (this.onChangeCallback) {
+                            this.onChangeCallback(this.sermonsCache);
+                        }
+                    },
+                    (error) => {
+                        console.error('Erro no listener do Firestore:', error);
+                        if (error.code === 'permission-denied' && this.onPermissionErrorCallback) {
+                            this.onPermissionErrorCallback();
+                        }
+                    }
+                );
+            }
+
+            /** Desconecta o listener em tempo real do Firestore */
+            disconnectCloud() {
+                if (this.unsubscribeSnapshot) {
+                    this.unsubscribeSnapshot();
+                    this.unsubscribeSnapshot = null;
+                }
+                this.userId = null;
+            }
+
+            /** Ativa o modo Local (localStorage) */
+            connectLocal() {
+                this.disconnectCloud();
+                this.mode = 'local';
+                this.userId = null;
+                this._initializeSeedDataIfNeeded();
+                this.sermonsCache = this._readLocalSermons();
+                if (this.onChangeCallback) {
+                    this.onChangeCallback(this.sermonsCache);
+                }
+            }
+
+            /** Lê os sermões salvos localmente (verificando ambas as chaves possíveis) */
+            getLocalSermonsForMigration() {
+                try {
+                    const primaryRaw = localStorage.getItem(PRIMARY_LOCAL_KEY);
+                    if (primaryRaw) {
+                        const parsed = JSON.parse(primaryRaw);
+                        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+                    }
+                    const legacyRaw = localStorage.getItem(LEGACY_LOCAL_KEY);
+                    if (legacyRaw) {
+                        const parsed = JSON.parse(legacyRaw);
+                        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+                    }
+                } catch (e) {
+                    console.error('Erro ao ler dados locais para migração:', e);
+                }
+                return [];
+            }
+
+            _readLocalSermons() {
+                try {
+                    const raw = localStorage.getItem(PRIMARY_LOCAL_KEY) || localStorage.getItem(LEGACY_LOCAL_KEY);
+                    const sermons = raw ? JSON.parse(raw) : [];
+                    return sermons.sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+                } catch (e) {
+                    console.error('Erro ao ler localStorage:', e);
+                    return [];
+                }
+            }
+
+            _saveLocalSermons(sermons) {
+                localStorage.setItem(PRIMARY_LOCAL_KEY, JSON.stringify(sermons));
+                this.sermonsCache = [...sermons].sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+                if (this.onChangeCallback) {
+                    this.onChangeCallback(this.sermonsCache);
+                }
+            }
+
+            _initializeSeedDataIfNeeded() {
+                const existing = localStorage.getItem(PRIMARY_LOCAL_KEY) || localStorage.getItem(LEGACY_LOCAL_KEY);
+                if (!existing) {
+                    const seedSermons = [
+                        {
+                            id: 'sermon-101',
+                            title: 'Nenhuma Condenação: A Liberdade no Espírito',
+                            scripture: 'Romanos 8:1-11',
+                            series: 'Fundamentos da Graça',
+                            tags: ['Graça', 'Espírito Santo', 'Justificação'],
+                            status: 'Pregado',
+                            driveUrl: 'https://docs.google.com/document/u/0/',
+                            summary: 'Proposição: Em Cristo, o crente não vive mais sob a sentença da lei, mas sob a dinâmica vivificadora do Espírito.\n1. O veredito definitivo (v. 1-2)\n2. O que a Lei não podia fazer, Deus fez (v. 3-4)\n3. A mentalidade da carne vs. a mentalidade do Espírito (v. 5-11)',
+                            preachingHistory: [
+                                {
+                                    id: 'log-1',
+                                    date: '2026-09-13',
+                                    location: 'Igreja Presbiteriana da Esperança (Sede)',
+                                    notes: 'Culto dominical à noite. Mensagem bem recebida; 42 minutos.'
+                                },
+                                {
+                                    id: 'log-2',
+                                    date: '2026-04-19',
+                                    location: 'Congregação Jardim das Oliveiras',
+                                    notes: 'Encontro de jovens e adultos.'
+                                }
+                            ],
+                            createdAt: '2026-03-10T10:00:00Z',
+                            updatedAt: '2026-09-13T22:00:00Z'
+                        },
+                        {
+                            id: 'sermon-102',
+                            title: 'Quando o Medo Bate à Porta da Fé',
+                            scripture: 'Salmos 27:1-6',
+                            series: 'Salmos para Dias Difíceis',
+                            tags: ['Fé', 'Coragem', 'Oração'],
+                            status: 'Pregado',
+                            driveUrl: 'https://docs.google.com/document/u/0/',
+                            summary: 'Davi enfrenta cercos reais, mas ancora sua segurança não na ausência de inimigos, mas na presença do Senhor.\nI. A identidade de Deus dissipa o pavor (v. 1)\nII. A memória das vitórias passadas sustenta o presente (v. 2-3)\nIII. A única petição essencial: habitar na casa do Senhor (v. 4)',
+                            preachingHistory: [
+                                {
+                                    id: 'log-3',
+                                    date: '2026-11-22',
+                                    location: 'Igreja Batista Memorial',
+                                    notes: 'Culto de ação de graças. Ênfase pastoral no versículo 4.'
+                                }
+                            ],
+                            createdAt: '2026-10-05T14:30:00Z',
+                            updatedAt: '2026-11-22T21:15:00Z'
+                        },
+                        {
+                            id: 'sermon-103',
+                            title: 'A Mesa como Lugar de Reconciliação',
+                            scripture: 'Lucas 19:1-10',
+                            series: 'Encontros com Jesus',
+                            tags: ['Missões', 'Hospitalidade', 'Arrependimento'],
+                            status: 'Pronto',
+                            driveUrl: 'https://docs.google.com/document/u/0/',
+                            summary: 'O encontro de Jesus com Zaqueu mostra que a graça precede a mudança de comportamento e transforma a casa em altar.\n- A curiosidade que busca ver quem Jesus é\n- O olhar que chama pelo nome\n- Os frutos visíveis de um coração alcançado',
+                            preachingHistory: [],
+                            createdAt: '2026-12-01T09:00:00Z',
+                            updatedAt: '2026-12-10T16:45:00Z'
+                        },
+                        {
+                            id: 'sermon-104',
+                            title: 'Edificando a Casa sobre a Rocha em Tempos Líquidos',
+                            scripture: 'Mateus 7:24-29',
+                            series: 'O Sermão do Monte',
+                            tags: ['Família', 'Obediência', 'Sabedoria'],
+                            status: 'Rascunho',
+                            driveUrl: 'https://docs.google.com/document/u/0/',
+                            summary: 'Conclusão do Sermão do Monte. Ouvir e praticar como o divisor de águas diante das tempestades inevitáveis da vida familiar e espiritual.',
+                            preachingHistory: [],
+                            createdAt: '2026-12-14T18:20:00Z',
+                            updatedAt: '2026-12-14T18:20:00Z'
+                        }
+                    ];
+                    localStorage.setItem(PRIMARY_LOCAL_KEY, JSON.stringify(seedSermons));
+                }
+            }
+
+            /** Retorna todos os sermões em memória */
+            getAll() {
+                return [...this.sermonsCache];
+            }
+
+            /** Busca um sermão específico pelo ID */
+            getById(id) {
+                return this.sermonsCache.find(s => s.id === id) || null;
+            }
+
+            /** Cria ou atualiza um sermão (Cloud Firestore ou Local) */
+            async save(sermonData) {
+                const now = new Date().toISOString();
+
+                if (this.mode === 'cloud' && this.userId) {
+                    const sermonsRef = collection(db, 'users', this.userId, 'sermons');
+
+                    if (sermonData.id) {
+                        const docRef = doc(db, 'users', this.userId, 'sermons', sermonData.id);
+                        const { id, ...fieldsToUpdate } = sermonData;
+                        await updateDoc(docRef, {
+                            ...fieldsToUpdate,
+                            updatedAt: now
+                        });
+                    } else {
+                        const { id, ...fieldsToCreate } = sermonData;
+                        await addDoc(sermonsRef, {
+                            ...fieldsToCreate,
+                            preachingHistory: [],
+                            createdAt: now,
+                            updatedAt: now
+                        });
+                    }
+                    return;
+                }
+
+                // Modo Local
+                const sermons = this._readLocalSermons();
+                if (sermonData.id) {
+                    const index = sermons.findIndex(s => s.id === sermonData.id);
+                    if (index !== -1) {
+                        sermons[index] = {
+                            ...sermons[index],
+                            ...sermonData,
+                            updatedAt: now
+                        };
+                    }
+                } else {
+                    sermons.unshift({
+                        ...sermonData,
+                        id: 'sermon-' + Date.now(),
+                        preachingHistory: [],
+                        createdAt: now,
+                        updatedAt: now
+                    });
+                }
+                this._saveLocalSermons(sermons);
+            }
+
+            /** Exclui um sermão pelo ID */
+            async delete(id) {
+                if (this.mode === 'cloud' && this.userId) {
+                    const docRef = doc(db, 'users', this.userId, 'sermons', id);
+                    await deleteDoc(docRef);
+                    return;
+                }
+
+                const sermons = this._readLocalSermons().filter(s => s.id !== id);
+                this._saveLocalSermons(sermons);
+            }
+
+            /** Adiciona um registro de pregação ao histórico do sermão */
+            async addPreachingLog(sermonId, logEntry) {
+                const sermon = this.getById(sermonId);
+                if (!sermon) return null;
+
+                const newLog = {
+                    id: 'log-' + Date.now(),
+                    date: logEntry.date,
+                    location: logEntry.location.trim(),
+                    notes: logEntry.notes ? logEntry.notes.trim() : ''
+                };
+
+                const updatedHistory = [...(sermon.preachingHistory || []), newLog]
+                    .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+                const now = new Date().toISOString();
+
+                if (this.mode === 'cloud' && this.userId) {
+                    const docRef = doc(db, 'users', this.userId, 'sermons', sermonId);
+                    await updateDoc(docRef, {
+                        preachingHistory: updatedHistory,
+                        status: 'Pregado',
+                        updatedAt: now
+                    });
+                    return {
+                        ...sermon,
+                        preachingHistory: updatedHistory,
+                        status: 'Pregado',
+                        updatedAt: now
+                    };
+                }
+
+                const sermons = this._readLocalSermons();
+                const index = sermons.findIndex(s => s.id === sermonId);
+                if (index !== -1) {
+                    sermons[index].preachingHistory = updatedHistory;
+                    sermons[index].status = 'Pregado';
+                    sermons[index].updatedAt = now;
+                    this._saveLocalSermons(sermons);
+                    return sermons[index];
+                }
+                return null;
+            }
+
+            /** Remove um registro específico do histórico de pregações */
+            async deletePreachingLog(sermonId, logId) {
+                const sermon = this.getById(sermonId);
+                if (!sermon) return null;
+
+                const updatedHistory = (sermon.preachingHistory || []).filter(l => l.id !== logId);
+                const now = new Date().toISOString();
+
+                if (this.mode === 'cloud' && this.userId) {
+                    const docRef = doc(db, 'users', this.userId, 'sermons', sermonId);
+                    await updateDoc(docRef, {
+                        preachingHistory: updatedHistory,
+                        updatedAt: now
+                    });
+                    return {
+                        ...sermon,
+                        preachingHistory: updatedHistory,
+                        updatedAt: now
+                    };
+                }
+
+                const sermons = this._readLocalSermons();
+                const index = sermons.findIndex(s => s.id === sermonId);
+                if (index !== -1) {
+                    sermons[index].preachingHistory = updatedHistory;
+                    sermons[index].updatedAt = now;
+                    this._saveLocalSermons(sermons);
+                    return sermons[index];
+                }
+                return null;
+            }
+
+            /** Importa uma lista de sermões em lote (Backup JSON ou Migração Local -> Nuvem) */
+            async importBatchToCurrentTarget(sermonsArray) {
+                if (!Array.isArray(sermonsArray)) {
+                    throw new Error('Formato inválido de lista de sermões.');
+                }
+
+                const now = new Date().toISOString();
+
+                if (this.mode === 'cloud' && this.userId) {
+                    const batch = writeBatch(db);
+                    const sermonsRef = collection(db, 'users', this.userId, 'sermons');
+
+                    sermonsArray.forEach((item) => {
+                        const newDocRef = doc(sermonsRef);
+                        const { id, ...cleanData } = item;
+                        batch.set(newDocRef, {
+                            title: cleanData.title || 'Sem Título',
+                            scripture: cleanData.scripture || '',
+                            series: cleanData.series || '',
+                            tags: Array.isArray(cleanData.tags) ? cleanData.tags : [],
+                            status: cleanData.status || 'Rascunho',
+                            driveUrl: cleanData.driveUrl || '',
+                            summary: cleanData.summary || '',
+                            preachingHistory: Array.isArray(cleanData.preachingHistory) ? cleanData.preachingHistory : [],
+                            createdAt: cleanData.createdAt || now,
+                            updatedAt: now
+                        });
+                    });
+
+                    await batch.commit();
+                    return;
+                }
+
+                // Modo Local
+                this._saveLocalSermons(sermonsArray);
+            }
+        }
+
+        /**
+         * ===================================================================
+         * CONTROLADOR DA APLICAÇÃO E INTERFACE: HomiliaShelfApp
+         * ===================================================================
+         */
+        class HomiliaShelfApp {
+            constructor() {
+                this.repo = new SermonRepository();
+                this.state = {
+                    authMode: 'checking', // 'checking' | 'unauthenticated' | 'cloud' | 'local'
+                    currentUser: null,
+                    viewMode: 'shelf', // 'shelf' | 'list'
+                    searchQuery: '',
+                    statusFilter: 'ALL',
+                    themeFilter: 'ALL',
+                    activeSermonId: null,
+                    isLoadingCloud: false
+                };
+
+                // Paleta literária para as lombadas dos "livros" baseada no tema principal
+                this.spineColors = [
+                    { bg: 'bg-amber-800', border: 'border-amber-900', badge: 'bg-amber-100 text-amber-900' },
+                    { bg: 'bg-emerald-800', border: 'border-emerald-900', badge: 'bg-emerald-100 text-emerald-900' },
+                    { bg: 'bg-indigo-800', border: 'border-indigo-900', badge: 'bg-indigo-100 text-indigo-900' },
+                    { bg: 'bg-rose-800', border: 'border-rose-900', badge: 'bg-rose-100 text-rose-900' },
+                    { bg: 'bg-teal-800', border: 'border-teal-900', badge: 'bg-teal-100 text-teal-900' },
+                    { bg: 'bg-stone-700', border: 'border-stone-800', badge: 'bg-stone-200 text-stone-900' },
+                    { bg: 'bg-orange-800', border: 'border-orange-900', badge: 'bg-orange-100 text-orange-900' },
+                ];
+
+                // Conecta callbacks do repositório para re-renderização automática em tempo real
+                this.repo.setListeners({
+                    onChange: () => {
+                        this.state.isLoadingCloud = false;
+                        document.getElementById('firestoreRulesBanner').classList.add('hidden');
+                        this.renderAll();
+
+                        // Se houver uma ficha aberta, mantém seus dados atualizados em tempo real
+                        if (this.state.activeSermonId) {
+                            const updated = this.repo.getById(this.state.activeSermonId);
+                            if (updated) {
+                                this.renderPreachingHistory(updated);
+                            } else {
+                                this.closeDetailModal();
+                            }
+                        }
+                    },
+                    onPermissionError: () => {
+                        this.state.isLoadingCloud = false;
+                        document.getElementById('firestoreRulesBanner').classList.remove('hidden');
+                        this.renderAll();
+                    }
+                });
+
+                this._initAuthObserver();
+            }
+
+            /* ===============================================================
+               AUTENTICAÇÃO GOOGLE & CONTROLE DE SESSÃO
+            =============================================================== */
+            _initAuthObserver() {
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        this.state.authMode = 'cloud';
+                        this.state.currentUser = user;
+                        this.state.isLoadingCloud = true;
+
+                        this._hideAuthScreen();
+                        this._updateHeaderUserUI();
+                        this.repo.connectCloud(user.uid);
+                        this._checkLocalMigrationAvailability(user.uid);
+                        this.renderAll();
+                    } else if (this.state.authMode !== 'local') {
+                        this.state.authMode = 'unauthenticated';
+                        this.state.currentUser = null;
+                        this.repo.disconnectCloud();
+                        this._showAuthScreen();
+                    }
+                });
+            }
+
+            async signInWithGoogle() {
+                const btn = document.getElementById('googleLoginBtn');
+                const btnText = document.getElementById('googleLoginBtnText');
+                const errorBox = document.getElementById('authErrorBox');
+
+                errorBox.classList.add('hidden');
+                btn.disabled = true;
+                btnText.textContent = 'Conectando ao Google...';
+
+                try {
+                    await signInWithPopup(auth, googleProvider);
+                    this.showToast('Login realizado! Sincronizando sua estante...');
+                } catch (error) {
+                    console.error('Erro no login Google:', error);
+                    this._displayFriendlyAuthError(error);
+                } finally {
+                    btn.disabled = false;
+                    btnText.textContent = 'Entrar com Google';
+                }
+            }
+
+            _displayFriendlyAuthError(error) {
+                const errorBox = document.getElementById('authErrorBox');
+                const titleEl = document.getElementById('authErrorTitle');
+                const msgEl = document.getElementById('authErrorMessage');
+                const currentDomain = window.location.hostname || 'este domínio';
+
+                if (error.code === 'auth/unauthorized-domain') {
+                    titleEl.textContent = 'Domínio ainda não autorizado no Firebase';
+                    msgEl.innerHTML = `O domínio <strong>${currentDomain}</strong> precisa ser liberado para login. Acesse <strong>Firebase Console &gt; Authentication &gt; Settings &gt; Authorized domains</strong>, clique em <em>Add domain</em> e adicione <code class="bg-rose-100 px-1 rounded font-mono">${currentDomain}</code>.`;
+                } else if (error.code === 'auth/popup-blocked') {
+                    titleEl.textContent = 'Janela pop-up bloqueada pelo navegador';
+                    msgEl.textContent = 'Permita pop-ups para este site na barra de endereços do navegador e tente entrar novamente.';
+                } else if (error.code === 'auth/popup-closed-by-user') {
+                    titleEl.textContent = 'Login cancelado';
+                    msgEl.textContent = 'A janela de seleção de conta Google foi fechada antes de concluir o acesso.';
+                } else if (error.code === 'auth/operation-not-allowed') {
+                    titleEl.textContent = 'Provedor Google desativado';
+                    msgEl.textContent = 'Ative o provedor Google em Firebase Console > Authentication > Sign-in method.';
+                } else {
+                    titleEl.textContent = 'Falha na autenticação';
+                    msgEl.textContent = error.message || 'Ocorreu um erro inesperado ao conectar com sua conta Google.';
+                }
+
+                errorBox.classList.remove('hidden');
+            }
+
+            enterLocalMode() {
+                this.state.authMode = 'local';
+                this.state.currentUser = null;
+                this._hideAuthScreen();
+                this._updateHeaderUserUI();
+                document.getElementById('migrationBanner').classList.add('hidden');
+                document.getElementById('firestoreRulesBanner').classList.add('hidden');
+                this.repo.connectLocal();
+                this.showToast('Modo Local ativado. Seus dados ficam salvos neste navegador.');
+            }
+
+            async signOutUser() {
+                if (this.state.authMode === 'local') {
+                    this.state.authMode = 'unauthenticated';
+                    this._showAuthScreen();
+                    return;
+                }
+
+                try {
+                    this.closeDetailModal();
+                    this.closeFormModal();
+                    await signOut(auth);
+                    this.showToast('Você saiu da sua conta.');
+                } catch (error) {
+                    console.error('Erro ao sair:', error);
+                    this.showToast('Erro ao encerrar sessão.', 'error');
+                }
+            }
+
+            _showAuthScreen() {
+                const screen = document.getElementById('authScreen');
+                screen.classList.remove('hidden');
+                screen.classList.add('flex');
+            }
+
+            _hideAuthScreen() {
+                const screen = document.getElementById('authScreen');
+                screen.classList.add('hidden');
+                screen.classList.remove('flex');
+            }
+
+            _updateHeaderUserUI() {
+                const badge = document.getElementById('syncStatusBadge');
+                const profileBar = document.getElementById('userProfileBar');
+
+                if (this.state.authMode === 'cloud' && this.state.currentUser) {
+                    const user = this.state.currentUser;
+                    const displayName = user.displayName || user.email || 'Pregador';
+                    const firstName = displayName.split(' ')[0];
+                    const initials = displayName
+                        .split(' ')
+                        .slice(0, 2)
+                        .map(n => n[0])
+                        .join('')
+                        .toUpperCase();
+
+                    badge.className = 'text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 inline-flex items-center gap-1.5';
+                    badge.innerHTML = `<i class="fa-solid fa-cloud text-[10px]"></i><span>Sincronizado na Nuvem</span>`;
+
+                    const avatarHTML = user.photoURL
+                        ? `<img src="${user.photoURL}" alt="${displayName}" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" class="w-7 h-7 rounded-full object-cover border border-parchment-300">
+                           <div style="display:none" class="w-7 h-7 rounded-full bg-wood-700 text-white text-[11px] font-bold items-center justify-center">${initials}</div>`
+                        : `<div class="w-7 h-7 rounded-full bg-wood-700 text-white text-[11px] font-bold flex items-center justify-center">${initials}</div>`;
+
+                    profileBar.innerHTML = `
+                        ${avatarHTML}
+                        <span class="text-xs font-semibold text-parchment-900 max-w-[110px] truncate" title="${displayName}">
+                            ${firstName}
+                        </span>
+                        <div class="w-px h-4 bg-parchment-300 mx-0.5"></div>
+                        <button type="button" onclick="app.signOutUser()" title="Sair da conta"
+                            class="text-xs font-medium text-parchment-800/75 hover:text-rose-700 px-1.5 py-0.5 rounded transition flex items-center gap-1 cursor-pointer">
+                            <i class="fa-solid fa-right-from-bracket text-[11px]"></i>
+                            <span>Sair</span>
+                        </button>
+                    `;
+                } else {
+                    badge.className = 'text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 inline-flex items-center gap-1.5';
+                    badge.innerHTML = `<i class="fa-solid fa-hard-drive text-[10px]"></i><span>Modo Local</span>`;
+
+                    profileBar.innerHTML = `
+                        <button type="button" onclick="app.signOutUser()"
+                            class="text-xs font-semibold text-wood-800 hover:text-wood-900 px-2 py-0.5 rounded transition flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-brands fa-google text-xs"></i>
+                            <span>Conectar Google</span>
+                        </button>
+                    `;
+                }
+            }
+
+            /* ===============================================================
+               ASSISTENTE DE MIGRAÇÃO LOCAL -> NUVEM
+            =============================================================== */
+            _checkLocalMigrationAvailability(uid) {
+                const banner = document.getElementById('migrationBanner');
+                const localSermons = this.repo.getLocalSermonsForMigration();
+                const migratedFlag = localStorage.getItem(`estante_migrated_${uid}`);
+
+                if (localSermons.length > 0 && !migratedFlag) {
+                    const countLabel = localSermons.length === 1
+                        ? 'Encontramos 1 sermão salvo localmente neste navegador!'
+                        : `Encontramos ${localSermons.length} sermões salvos localmente neste navegador!`;
+                    document.getElementById('migrationBannerTitle').textContent = countLabel;
+                    banner.classList.remove('hidden');
+                } else {
+                    banner.classList.add('hidden');
+                }
+            }
+
+            dismissMigrationBanner() {
+                document.getElementById('migrationBanner').classList.add('hidden');
+                if (this.state.currentUser) {
+                    localStorage.setItem(`estante_migrated_${this.state.currentUser.uid}`, 'dismissed');
+                }
+            }
+
+            async migrateLocalToCloud() {
+                if (this.state.authMode !== 'cloud' || !this.state.currentUser) return;
+
+                const localSermons = this.repo.getLocalSermonsForMigration();
+                if (localSermons.length === 0) {
+                    document.getElementById('migrationBanner').classList.add('hidden');
+                    return;
+                }
+
+                const btn = document.getElementById('migrateNowBtn');
+                btn.disabled = true;
+                btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i><span>Importando...</span>`;
+
+                try {
+                    await this.repo.importBatchToCurrentTarget(localSermons);
+                    localStorage.setItem(`estante_migrated_${this.state.currentUser.uid}`, 'done');
+                    document.getElementById('migrationBanner').classList.add('hidden');
+                    this.showToast(`${localSermons.length} sermões locais enviados para sua estante na nuvem!`);
+                } catch (error) {
+                    console.error('Erro na migração:', error);
+                    if (error.code === 'permission-denied') {
+                        document.getElementById('firestoreRulesBanner').classList.remove('hidden');
+                    }
+                    this.showToast('Não foi possível migrar os dados. Verifique as regras do Firestore.', 'error');
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i><span>Importar para Nuvem</span>`;
+                }
+            }
+
+            /** Gera uma cor consistente para cada tema */
+            getThemeColor(tags) {
+                if (!tags || tags.length === 0) return this.spineColors[5];
+                const str = tags[0].toLowerCase();
+                let hash = 0;
+                for (let i = 0; i < str.length; i++) {
+                    hash = str.charCodeAt(i) + ((hash << 5) - hash);
+                }
+                return this.spineColors[Math.abs(hash) % this.spineColors.length];
+            }
+
+            /** Formata data YYYY-MM-DD para DD/MM/AAAA */
+            formatDateBR(dateStr) {
+                if (!dateStr) return '—';
+                const parts = dateStr.split('-');
+                if (parts.length !== 3) return dateStr;
+                return `${parts[2]}/${parts[1]}/${parts[0]}`;
+            }
+
+            /** Calcula há quanto tempo o sermão foi pregado pela última vez */
+            getTimeSinceLastPreached(history) {
+                if (!history || history.length === 0) {
+                    return { label: 'Nunca pregado', days: null, isRested: true };
+                }
+                const sorted = [...history].sort((a, b) => new Date(b.date) - new Date(a.date));
+                const lastDate = new Date(sorted[0].date + 'T12:00:00');
+                const now = new Date();
+                const diffTime = now - lastDate;
+                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+
+                if (diffDays < 0) return { label: `Agendado (${this.formatDateBR(sorted[0].date)})`, days: diffDays, isRested: false };
+                if (diffDays === 0) return { label: 'Pregado hoje', days: 0, isRested: false };
+                if (diffDays === 1) return { label: 'Há 1 dia', days: 1, isRested: false };
+                if (diffDays < 30) return { label: `Há ${diffDays} dias`, days: diffDays, isRested: false };
+
+                const months = Math.floor(diffDays / 30);
+                if (months < 12) {
+                    return {
+                        label: months === 1 ? 'Há 1 mês' : `Há ${months} meses`,
+                        days: diffDays,
+                        isRested: months >= 6
+                    };
+                }
+                const years = Math.floor(months / 12);
+                return {
+                    label: years === 1 ? 'Há 1 ano' : `Há ${years} anos`,
+                    days: diffDays,
+                    isRested: true
+                };
+            }
+
+            getStatusBadgeHTML(status) {
+                switch (status) {
+                    case 'Pregado':
+                        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-100 text-indigo-800"><i class="fa-solid fa-microphone-lines text-[10px]"></i> Pregado</span>`;
+                    case 'Pronto':
+                        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-100 text-emerald-800"><i class="fa-solid fa-check-circle text-[10px]"></i> Pronto</span>`;
+                    default:
+                        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-100 text-amber-800"><i class="fa-solid fa-pen-ruler text-[10px]"></i> Rascunho</span>`;
+                }
+            }
+
+            escapeHTML(str) {
+                if (!str) return '';
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+
+            /* ===============================================================
+               FILTRAGEM E ORDENAÇÃO
+            =============================================================== */
+            getFilteredSermons() {
+                const all = this.repo.getAll();
+                const q = this.state.searchQuery.toLowerCase().trim();
+
+                return all.filter(sermon => {
+                    if (this.state.statusFilter !== 'ALL' && sermon.status !== this.state.statusFilter) {
+                        return false;
+                    }
+
+                    if (this.state.themeFilter !== 'ALL') {
+                        const hasTheme = (sermon.tags || []).some(
+                            t => t.toLowerCase() === this.state.themeFilter.toLowerCase()
+                        );
+                        if (!hasTheme) return false;
+                    }
+
+                    if (q) {
+                        const inTitle = (sermon.title || '').toLowerCase().includes(q);
+                        const inScripture = (sermon.scripture || '').toLowerCase().includes(q);
+                        const inSeries = (sermon.series || '').toLowerCase().includes(q);
+                        const inSummary = (sermon.summary || '').toLowerCase().includes(q);
+                        const inTags = (sermon.tags || []).some(t => t.toLowerCase().includes(q));
+                        const inLocations = (sermon.preachingHistory || []).some(h =>
+                            (h.location || '').toLowerCase().includes(q) ||
+                            (h.notes || '').toLowerCase().includes(q)
+                        );
+
+                        return inTitle || inScripture || inSeries || inSummary || inTags || inLocations;
+                    }
+
+                    return true;
+                });
+            }
+
+            handleFilterChange() {
+                const searchInput = document.getElementById('searchInput');
+                this.state.searchQuery = searchInput.value;
+                this.state.themeFilter = document.getElementById('themeFilter').value;
+
+                const clearBtn = document.getElementById('clearSearchBtn');
+                clearBtn.classList.toggle('hidden', !this.state.searchQuery);
+
+                this.renderSermons();
+            }
+
+            clearSearch() {
+                document.getElementById('searchInput').value = '';
+                this.handleFilterChange();
+            }
+
+            setStatusFilter(status) {
+                this.state.statusFilter = status;
+                document.querySelectorAll('.status-pill').forEach(btn => {
+                    const isActive = btn.dataset.status === status;
+                    btn.className = isActive
+                        ? 'status-pill active px-3 py-1 rounded-full text-xs font-medium transition bg-wood-700 text-parchment-50'
+                        : 'status-pill px-3 py-1 rounded-full text-xs font-medium transition bg-parchment-100 text-parchment-800 hover:bg-parchment-200';
+                });
+                this.renderSermons();
+            }
+
+            setViewMode(mode) {
+                this.state.viewMode = mode;
+                const shelfBtn = document.getElementById('viewShelfBtn');
+                const listBtn = document.getElementById('viewListBtn');
+
+                if (mode === 'shelf') {
+                    shelfBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 bg-parchment-50 text-wood-800 shadow-sm';
+                    listBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 text-parchment-800/70 hover:text-parchment-900';
+                } else {
+                    listBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 bg-parchment-50 text-wood-800 shadow-sm';
+                    shelfBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 text-parchment-800/70 hover:text-parchment-900';
+                }
+                this.renderSermons();
+            }
+
+            /* ===============================================================
+               RENDERIZAÇÃO GERAL
+            =============================================================== */
+            renderAll() {
+                this.renderStats();
+                this.renderThemeOptions();
+                this.renderSermons();
+            }
+
+            renderStats() {
+                const all = this.repo.getAll();
+                const totalSermons = all.length;
+                const totalPreachings = all.reduce((acc, s) => acc + (s.preachingHistory ? s.preachingHistory.length : 0), 0);
+                const readyCount = all.filter(s => s.status === 'Pronto').length;
+
+                const uniqueThemes = new Set();
+                all.forEach(s => (s.tags || []).forEach(t => uniqueThemes.add(t.trim())));
+
+                const statsBar = document.getElementById('statsBar');
+                statsBar.innerHTML = `
+                    <div class="bg-parchment-50 border border-parchment-200 rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
+                        <div class="w-10 h-10 rounded-xl bg-wood-600/15 text-wood-700 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-book"></i>
+                        </div>
+                        <div>
+                            <div class="text-xl sm:text-2xl font-bold text-parchment-900 font-serif">${totalSermons}</div>
+                            <div class="text-xs text-parchment-800/70">Sermões na Estante</div>
+                        </div>
+                    </div>
+
+                    <div class="bg-parchment-50 border border-parchment-200 rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
+                        <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-microphone-lines"></i>
+                        </div>
+                        <div>
+                            <div class="text-xl sm:text-2xl font-bold text-parchment-900 font-serif">${totalPreachings}</div>
+                            <div class="text-xs text-parchment-800/70">Pregações Registradas</div>
+                        </div>
+                    </div>
+
+                    <div class="bg-parchment-50 border border-parchment-200 rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-bookmark"></i>
+                        </div>
+                        <div>
+                            <div class="text-xl sm:text-2xl font-bold text-parchment-900 font-serif">${readyCount}</div>
+                            <div class="text-xs text-parchment-800/70">Prontos p/ Pregar</div>
+                        </div>
+                    </div>
+
+                    <div class="bg-parchment-50 border border-parchment-200 rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
+                        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-tags"></i>
+                        </div>
+                        <div>
+                            <div class="text-xl sm:text-2xl font-bold text-parchment-900 font-serif">${uniqueThemes.size}</div>
+                            <div class="text-xs text-parchment-800/70">Temas Abordados</div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            renderThemeOptions() {
+                const select = document.getElementById('themeFilter');
+                const currentVal = this.state.themeFilter;
+                const themesMap = new Map();
+
+                this.repo.getAll().forEach(s => {
+                    (s.tags || []).forEach(tag => {
+                        const clean = tag.trim();
+                        if (clean) {
+                            themesMap.set(clean.toLowerCase(), clean);
+                        }
+                    });
+                });
+
+                const sortedThemes = Array.from(themesMap.values()).sort((a, b) => a.localeCompare(b));
+
+                select.innerHTML = `<option value="ALL">Todos os Temas (${sortedThemes.length})</option>` +
+                    sortedThemes.map(t => `<option value="${this.escapeHTML(t)}">${this.escapeHTML(t)}</option>`).join('');
+
+                if (Array.from(select.options).some(opt => opt.value === currentVal)) {
+                    select.value = currentVal;
+                } else {
+                    select.value = 'ALL';
+                    this.state.themeFilter = 'ALL';
+                }
+            }
+
+            /** Renderiza os sermões no modo Estante ou Lista */
+            renderSermons() {
+                const container = document.getElementById('sermonsContainer');
+                const countEl = document.getElementById('resultsCount');
+
+                if (this.state.isLoadingCloud) {
+                    countEl.textContent = 'Sincronizando com a nuvem...';
+                    container.innerHTML = `
+                        <div class="bg-parchment-50 border border-parchment-200 rounded-2xl p-12 text-center space-y-3">
+                            <div class="w-12 h-12 rounded-full bg-wood-600/15 text-wood-700 mx-auto flex items-center justify-center text-xl">
+                                <i class="fa-solid fa-circle-notch fa-spin"></i>
+                            </div>
+                            <h3 class="font-serif text-lg font-bold text-parchment-900">Carregando sua estante na nuvem...</h3>
+                            <p class="text-xs text-parchment-800/70">Buscando suas mensagens sincronizadas no Firebase Firestore.</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                const filtered = this.getFilteredSermons();
+
+                countEl.textContent = filtered.length === 1
+                    ? '1 sermão encontrado'
+                    : `${filtered.length} sermões encontrados`;
+
+                if (filtered.length === 0) {
+                    container.innerHTML = `
+                        <div class="bg-parchment-50 border border-dashed border-parchment-300 rounded-2xl p-12 text-center space-y-3">
+                            <div class="w-14 h-14 rounded-full bg-parchment-200/80 text-parchment-800/60 mx-auto flex items-center justify-center text-2xl">
+                                <i class="fa-solid fa-book-open"></i>
+                            </div>
+                            <h3 class="font-serif text-lg font-bold text-parchment-900">Nenhum sermão encontrado na estante</h3>
+                            <p class="text-sm text-parchment-800/70 max-w-md mx-auto">
+                                Tente ajustar os filtros de busca ou clique em <strong>"Novo Sermão"</strong> para catalogar uma nova mensagem.
+                            </p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                if (this.state.viewMode === 'shelf') {
+                    this.renderShelfGrid(container, filtered);
+                } else {
+                    this.renderListTable(container, filtered);
+                }
+            }
+
+            renderShelfGrid(container, sermons) {
+                const cardsHTML = sermons.map(sermon => {
+                    const color = this.getThemeColor(sermon.tags);
+                    const history = sermon.preachingHistory || [];
+                    const timeInfo = this.getTimeSinceLastPreached(history);
+                    const lastLocation = history.length > 0
+                        ? [...history].sort((a, b) => new Date(b.date) - new Date(a.date))[0].location
+                        : null;
+
+                    const tagsHTML = (sermon.tags || []).slice(0, 3).map(tag =>
+                        `<span class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-parchment-100 text-parchment-800 border border-parchment-200/80">${this.escapeHTML(tag)}</span>`
+                    ).join('');
+
+                    const extraTags = (sermon.tags || []).length > 3
+                        ? `<span class="text-[11px] text-parchment-800/60">+${sermon.tags.length - 3}</span>`
+                        : '';
+
+                    return `
+                        <article onclick="app.openDetailModal('${sermon.id}')"
+                            class="book-card group bg-parchment-50 rounded-2xl border border-parchment-200 overflow-hidden flex cursor-pointer relative">
+                            
+                            <!-- Lombada Colorida do Livro -->
+                            <div class="w-3.5 shrink-0 ${color.bg} book-spine"></div>
+
+                            <!-- Conteúdo da Capa / Ficha -->
+                            <div class="flex-1 p-5 flex flex-col justify-between space-y-4">
+                                <div class="space-y-2.5">
+                                    <!-- Topo: Passagem Bíblica & Status -->
+                                    <div class="flex items-start justify-between gap-2">
+                                        <span class="font-serif text-xs font-semibold text-wood-700 bg-wood-600/10 px-2.5 py-1 rounded-lg">
+                                            ${this.escapeHTML(sermon.scripture)}
+                                        </span>
+                                        ${this.getStatusBadgeHTML(sermon.status)}
+                                    </div>
+
+                                    <!-- Série (se houver) -->
+                                    ${sermon.series ? `<div class="text-[11px] font-medium uppercase tracking-wider text-parchment-800/55 truncate"><i class="fa-solid fa-layer-group mr-1"></i>${this.escapeHTML(sermon.series)}</div>` : ''}
+
+                                    <!-- Título do Sermão -->
+                                    <h3 class="font-serif text-lg font-bold text-parchment-900 group-hover:text-wood-700 transition leading-snug line-clamp-2">
+                                        ${this.escapeHTML(sermon.title)}
+                                    </h3>
+
+                                    <!-- Trecho do Resumo -->
+                                    ${sermon.summary ? `<p class="text-xs text-parchment-800/75 line-clamp-2 leading-relaxed">${this.escapeHTML(sermon.summary)}</p>` : ''}
+                                </div>
+
+                                <div class="space-y-3 pt-2">
+                                    <!-- Tags -->
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        ${tagsHTML}
+                                        ${extraTags}
+                                    </div>
+
+                                    <!-- Rodapé: Histórico de Púlpito & Link Drive -->
+                                    <div class="pt-3 border-t border-parchment-200/80 flex items-center justify-between gap-2 text-xs">
+                                        <div class="truncate text-parchment-800/80" title="${lastLocation ? 'Último local: ' + this.escapeHTML(lastLocation) : 'Ainda não pregado'}">
+                                            <i class="fa-regular fa-calendar-check text-wood-600 mr-1"></i>
+                                            <span class="font-medium">${timeInfo.label}</span>
+                                            ${history.length > 0 ? `<span class="text-parchment-800/50">(${history.length}x)</span>` : ''}
+                                        </div>
+
+                                        ${sermon.driveUrl ? `
+                                            <a href="${this.escapeHTML(sermon.driveUrl)}" target="_blank" rel="noopener noreferrer"
+                                               onclick="event.stopPropagation()"
+                                               title="Abrir documento no Google Drive"
+                                               class="w-7 h-7 rounded-lg bg-parchment-100 hover:bg-wood-700 text-parchment-800 hover:text-white flex items-center justify-center transition shrink-0">
+                                                <i class="fa-brands fa-google-drive text-xs"></i>
+                                            </a>
+                                        ` : ''}
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+                    `;
+                }).join('');
+
+                container.innerHTML = `
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                        ${cardsHTML}
+                    </div>
+                `;
+            }
+
+            renderListTable(container, sermons) {
+                const rowsHTML = sermons.map(sermon => {
+                    const color = this.getThemeColor(sermon.tags);
+                    const history = sermon.preachingHistory || [];
+                    const sortedHistory = [...history].sort((a, b) => new Date(b.date) - new Date(a.date));
+                    const lastEntry = sortedHistory[0];
+
+                    const tagsText = (sermon.tags || []).map(t =>
+                        `<span class="inline-block text-[11px] px-2 py-0.5 rounded bg-parchment-100 text-parchment-800 mr-1 mb-1">${this.escapeHTML(t)}</span>`
+                    ).join('');
+
+                    return `
+                        <tr onclick="app.openDetailModal('${sermon.id}')" class="hover:bg-parchment-100/80 transition cursor-pointer border-b border-parchment-200/70 last:border-none">
+                            <td class="py-3.5 pl-4 pr-3">
+                                <div class="flex items-center gap-3">
+                                    <span class="w-2.5 h-8 rounded-full ${color.bg} shrink-0"></span>
+                                    <div>
+                                        <div class="font-serif font-bold text-sm text-parchment-900">${this.escapeHTML(sermon.title)}</div>
+                                        ${sermon.series ? `<div class="text-[11px] text-parchment-800/60">Série: ${this.escapeHTML(sermon.series)}</div>` : ''}
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="py-3.5 px-3 text-xs font-serif font-semibold text-wood-800 whitespace-nowrap">
+                                ${this.escapeHTML(sermon.scripture)}
+                            </td>
+                            <td class="py-3.5 px-3">
+                                ${tagsText || '<span class="text-xs text-parchment-800/40">—</span>'}
+                            </td>
+                            <td class="py-3.5 px-3 whitespace-nowrap">
+                                ${this.getStatusBadgeHTML(sermon.status)}
+                            </td>
+                            <td class="py-3.5 px-3 text-xs text-parchment-800/80">
+                                ${lastEntry ? `
+                                    <div class="font-medium">${this.formatDateBR(lastEntry.date)} <span class="text-parchment-800/50">(${history.length}x)</span></div>
+                                    <div class="text-[11px] text-parchment-800/60 truncate max-w-[180px]">${this.escapeHTML(lastEntry.location)}</div>
+                                ` : '<span class="text-parchment-800/45 italic">Nunca pregado</span>'}
+                            </td>
+                            <td class="py-3.5 pl-3 pr-4 text-right whitespace-nowrap">
+                                ${sermon.driveUrl ? `
+                                    <a href="${this.escapeHTML(sermon.driveUrl)}" target="_blank" rel="noopener noreferrer"
+                                       onclick="event.stopPropagation()"
+                                       title="Abrir no Google Drive"
+                                       class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-parchment-100 hover:bg-wood-700 text-parchment-800 hover:text-white transition">
+                                        <i class="fa-brands fa-google-drive text-xs"></i>
+                                    </a>
+                                ` : ''}
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                container.innerHTML = `
+                    <div class="bg-parchment-50 border border-parchment-200 rounded-2xl overflow-hidden shadow-2xs">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-parchment-100 border-b border-parchment-200 text-[11px] font-semibold uppercase tracking-wider text-parchment-800/75">
+                                        <th class="py-3 pl-4 pr-3">Sermão</th>
+                                        <th class="py-3 px-3">Texto Base</th>
+                                        <th class="py-3 px-3">Temas</th>
+                                        <th class="py-3 px-3">Status</th>
+                                        <th class="py-3 px-3">Última Pregação</th>
+                                        <th class="py-3 pl-3 pr-4 text-right">Drive</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${rowsHTML}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            }
+
+            /* ===============================================================
+               MODAL 1: CRIAR / EDITAR SERMÃO + CATALOGAÇÃO COM IA
+            =============================================================== */
+            openFormModal(sermonId = null) {
+                const modal = document.getElementById('formModal');
+                const form = document.getElementById('sermonForm');
+                const titleEl = document.getElementById('formModalTitle');
+
+                form.reset();
+                document.getElementById('sermonId').value = '';
+                document.getElementById('aiRawSermonInput').value = '';
+                document.getElementById('apiKeyConfigPanel').classList.add('hidden');
+                this.refreshApiKeyStatusUI();
+
+                if (sermonId) {
+                    const sermon = this.repo.getById(sermonId);
+                    if (sermon) {
+                        titleEl.textContent = 'Editar Ficha do Sermão';
+                        document.getElementById('sermonId').value = sermon.id;
+                        document.getElementById('titleInput').value = sermon.title || '';
+                        document.getElementById('scriptureInput').value = sermon.scripture || '';
+                        document.getElementById('seriesInput').value = sermon.series || '';
+                        document.getElementById('statusInput').value = sermon.status || 'Rascunho';
+                        document.getElementById('tagsInput').value = (sermon.tags || []).join(', ');
+                        document.getElementById('driveUrlInput').value = sermon.driveUrl || '';
+                        document.getElementById('summaryInput').value = sermon.summary || '';
+                    }
+                } else {
+                    titleEl.textContent = 'Catalogar Novo Sermão';
+                }
+
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                document.getElementById('aiRawSermonInput').focus();
+            }
+
+            closeFormModal() {
+                const modal = document.getElementById('formModal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+
+            addSuggestedTag(tag) {
+                const input = document.getElementById('tagsInput');
+                const current = input.value
+                    .split(',')
+                    .map(t => t.trim())
+                    .filter(Boolean);
+
+                if (!current.some(t => t.toLowerCase() === tag.toLowerCase())) {
+                    current.push(tag);
+                    input.value = current.join(', ');
+                }
+            }
+
+            /* ===============================================================
+               BIBLIOTECÁRIO DIGITAL (GEMINI AI + ANALISADOR HEURÍSTICO)
+            =============================================================== */
+            toggleApiKeyPanel() {
+                const panel = document.getElementById('apiKeyConfigPanel');
+                panel.classList.toggle('hidden');
+                if (!panel.classList.contains('hidden')) {
+                    const savedKey = localStorage.getItem('gemini_api_key') || '';
+                    document.getElementById('geminiApiKeyInput').value = savedKey;
+                    document.getElementById('geminiApiKeyInput').focus();
+                }
+            }
+
+            refreshApiKeyStatusUI() {
+                const savedKey = localStorage.getItem('gemini_api_key');
+                const label = document.getElementById('apiKeyStatusLabel');
+                if (savedKey) {
+                    label.textContent = 'Gemini AI Ativo';
+                } else {
+                    label.textContent = 'Configurar Chave API';
+                }
+            }
+
+            saveGeminiApiKey() {
+                const key = document.getElementById('geminiApiKeyInput').value.trim();
+                if (!key) {
+                    this.showToast('Cole uma chave API válida antes de salvar.', 'error');
+                    return;
+                }
+                localStorage.setItem('gemini_api_key', key);
+                this.refreshApiKeyStatusUI();
+                document.getElementById('apiKeyConfigPanel').classList.add('hidden');
+                this.showToast('Chave API do Gemini salva neste navegador!');
+            }
+
+            clearGeminiApiKey() {
+                localStorage.removeItem('gemini_api_key');
+                document.getElementById('geminiApiKeyInput').value = '';
+                this.refreshApiKeyStatusUI();
+                this.showToast('Chave API removida. Usando analisador local.');
+            }
+
+            handleAiFileUpload(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    document.getElementById('aiRawSermonInput').value = e.target.result || '';
+                    this.showToast(`Arquivo "${file.name}" carregado! Clique em Analisar.`);
+                    event.target.value = '';
+                };
+                reader.readAsText(file);
+            }
+
+            async analyzeSermonWithAI() {
+                const rawText = document.getElementById('aiRawSermonInput').value.trim();
+                if (rawText.length < 20) {
+                    this.showToast('Cole um esboço ou trecho maior do sermão para analisar.', 'error');
+                    return;
+                }
+
+                const btn = document.getElementById('analyzeWithAiBtn');
+                const btnIcon = document.getElementById('analyzeBtnIcon');
+                const btnText = document.getElementById('analyzeBtnText');
+
+                btn.disabled = true;
+                btnIcon.className = 'fa-solid fa-circle-notch fa-spin';
+                btnText.textContent = 'Analisando esboço...';
+
+                try {
+                    const apiKey = localStorage.getItem('gemini_api_key');
+                    let extracted;
+
+                    if (apiKey) {
+                        extracted = await this._callGeminiStructuredCataloger(rawText, apiKey);
+                    } else {
+                        await new Promise(r => setTimeout(r, 450));
+                        extracted = this._heuristicLocalCataloger(rawText);
+                    }
+
+                    if (extracted.title) document.getElementById('titleInput').value = extracted.title;
+                    if (extracted.scripture) document.getElementById('scriptureInput').value = extracted.scripture;
+                    if (extracted.series) document.getElementById('seriesInput').value = extracted.series;
+                    if (extracted.tags && extracted.tags.length > 0) {
+                        document.getElementById('tagsInput').value = extracted.tags.join(', ');
+                    }
+                    if (extracted.summary) document.getElementById('summaryInput').value = extracted.summary;
+
+                    this.showToast(
+                        apiKey
+                            ? 'Sermão catalogado com Gemini AI! Revise os campos abaixo.'
+                            : 'Campos preenchidos pelo analisador local! Revise abaixo.'
+                    );
+                } catch (err) {
+                    console.error('Erro na catalogação IA:', err);
+                    const fallback = this._heuristicLocalCataloger(rawText);
+                    if (fallback.title) document.getElementById('titleInput').value = fallback.title;
+                    if (fallback.scripture) document.getElementById('scriptureInput').value = fallback.scripture;
+                    if (fallback.tags.length) document.getElementById('tagsInput').value = fallback.tags.join(', ');
+                    if (fallback.summary) document.getElementById('summaryInput').value = fallback.summary;
+                    this.showToast('Falha na API Gemini; preenchido com analisador local.', 'error');
+                } finally {
+                    btn.disabled = false;
+                    btnIcon.className = 'fa-solid fa-sparkles';
+                    btnText.textContent = 'Analisar e Preencher Campos';
+                }
+            }
+
+            async _callGeminiStructuredCataloger(sermonText, apiKey) {
+                const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+                const payload = {
+                    contents: [{
+                        parts: [{
+                            text: `Você é um bibliotecário teológico assistente de pregadores. Analise o esboço ou texto de sermão abaixo e extraia os metadados para ficha catalográfica em português do Brasil.\n\nTexto do sermão:\n${sermonText.slice(0, 18000)}`
+                        }]
+                    }],
+                    generationConfig: {
+                        responseMimeType: 'application/json',
+                        responseSchema: {
+                            type: 'OBJECT',
+                            properties: {
+                                title: {
+                                    type: 'STRING',
+                                    description: 'Título homilético claro e atraente para o sermão.'
+                                },
+                                scripture: {
+                                    type: 'STRING',
+                                    description: 'Texto-base bíblico principal citado no sermão (ex: Romanos 8:1-11).'
+                                },
+                                series: {
+                                    type: 'STRING',
+                                    description: 'Nome da série de mensagens se mencionado no texto, ou string vazia.'
+                                },
+                                tags: {
+                                    type: 'ARRAY',
+                                    items: { type: 'STRING' },
+                                    description: 'Lista de 2 a 4 temas teológicos principais (ex: Graça, Fé, Família).'
+                                },
+                                summary: {
+                                    type: 'STRING',
+                                    description: 'Resumo executivo de 2 a 3 frases contendo a proposição central e os pontos principais.'
+                                }
+                            },
+                            required: ['title', 'scripture', 'tags', 'summary']
+                        }
+                    }
+                };
+
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const data = await response.json();
+                const jsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!jsonText) throw new Error('Resposta vazia do Gemini');
+                return JSON.parse(jsonText);
+            }
+
+            _heuristicLocalCataloger(text) {
+                const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+                const firstLine = (lines[0] || 'Mensagem Bíblica').replace(/^#+\s*/, '').slice(0, 80);
+
+                const scriptureRegex = /\b(?:[1-3]\s*)?(?:Gênesis|Êxodo|Levítico|Números|Deuteronômio|Josué|Juízes|Rute|Samuel|Reis|Crônicas|Esdras|Neemias|Ester|Jó|Salmos?|
