@@ -801,6 +801,14 @@ service cloud.firestore {
                         <input type="url" id="driveUrlInput" oninput="app.handleDriveUrlManualInput()" placeholder="https://docs.google.com/document/d/..."
                             class="w-full pl-10 pr-3.5 py-2.5 bg-white border border-parchment-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-wood-600/40 focus:border-wood-600">
                     </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
+                        <p class="text-[11px] text-parchment-800/65">Depois de colar o link, peça à IA para abrir e ler o documento.</p>
+                        <button type="button" id="readLinkedDriveDocBtn" onclick="app.fetchTextFromDriveLink(true)"
+                            class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-amber-700 hover:bg-amber-800 text-white shadow-sm transition cursor-pointer disabled:opacity-60">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            <span>Ler documento e analisar com IA</span>
+                        </button>
+                    </div>
                     <div id="pendingUploadChip" class="hidden mt-2 flex items-center justify-between gap-2 bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2 text-xs text-indigo-950"></div>
                 </div>
 
@@ -1041,7 +1049,7 @@ service cloud.firestore {
                 clientId: "187663560698-jg3caet89n1v1lugkahmf1t2up4sh0pq.apps.googleusercontent.com",
                 pickerApiKey: "AIzaSyD2qvIR3rbpF-CQgIieqdLdxqY6Yfg7mdU",
                 appId: "187663560698",
-                scope: "https://www.googleapis.com/auth/drive.file",
+                scope: "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly",
                 folderName: "Estante de Sermões"
             };
 
@@ -1694,6 +1702,8 @@ service cloud.firestore {
                         isLoadingCloud: false,
                         sortField: 'updatedAt',
                         sortDir: 'desc',
+                        listThemeFilters: [],
+                        listStatusFilter: 'ALL',
                         theme: localStorage.getItem('estante_theme_v1') || 'parchment',
                         splashDone: false,
                         authResolved: false,
@@ -2299,36 +2309,44 @@ service cloud.firestore {
                 }
 
                 handleDriveUrlManualInput() {
-                    const url = document.getElementById('driveUrlInput').value;
+                    const url = document.getElementById('driveUrlInput').value.trim();
                     const extractedId = this._extractDriveFileId(url);
-                    if (extractedId) {
-                        document.getElementById('driveFileIdInput').value = extractedId;
-                    }
+                    // Evita reutilizar o ID de um documento anterior quando o link é trocado.
+                    document.getElementById('driveFileIdInput').value = extractedId || '';
                 }
 
                 async fetchTextFromDriveLink(autoAnalyze = true, explicitFileId = null, existingToken = null) {
                     const urlVal = document.getElementById('driveUrlInput').value.trim();
-                    const fileId = explicitFileId || document.getElementById('driveFileIdInput').value.trim() || this._extractDriveFileId(urlVal);
+                    const fileId = explicitFileId || this._extractDriveFileId(urlVal) || document.getElementById('driveFileIdInput').value.trim();
 
                     if (!fileId) {
-                        this.showToast('Vincule um arquivo do Drive ou cole um link válido primeiro.', 'error');
+                        this.showToast('Cole um link válido de um arquivo do Google Drive antes de solicitar a leitura.', 'error');
                         return;
                     }
 
-                    const btn = document.getElementById('fetchDriveTextBtn');
-                    btn.disabled = true;
-                    const originalHtml = btn.innerHTML;
-                    btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i><span>Lendo...</span>`;
-                    this._setBusy('Baixando e lendo o documento do Drive. Aguarde...');
+                    const buttons = [document.getElementById('fetchDriveTextBtn'), document.getElementById('readLinkedDriveDocBtn')].filter(Boolean);
+                    const originalHtml = buttons.map(button => button.innerHTML);
+                    buttons.forEach(button => {
+                        button.disabled = true;
+                        button.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i><span>Lendo documento...</span>`;
+                    });
+                    this._setBusy('Acessando o Google Drive, lendo o documento e preparando a análise. Aguarde...');
 
                     try {
                         const accessToken = existingToken || await this.requestDriveAccessToken();
+                        const headers = { Authorization: `Bearer ${accessToken}` };
                         const metaRes = await fetch(
                             `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType`,
-                            { headers: { Authorization: `Bearer ${accessToken}` } }
+                            { headers }
                         );
                         if (!metaRes.ok) {
-                            throw new Error(`Sem acesso ao arquivo no Drive (${metaRes.status}).`);
+                            if (metaRes.status === 403 || metaRes.status === 404) {
+                                throw new Error('Não foi possível acessar este documento. Verifique se o link está correto e se a conta Google conectada tem permissão para abrir o arquivo. Se necessário, compartilhe o documento com essa conta.');
+                            }
+                            if (metaRes.status === 401) {
+                                throw new Error('A autorização do Google Drive expirou ou foi recusada. Tente novamente e autorize o acesso.');
+                            }
+                            throw new Error(`O Google Drive não conseguiu localizar o documento (erro ${metaRes.status}).`);
                         }
                         const meta = await metaRes.json();
 
@@ -2336,28 +2354,37 @@ service cloud.firestore {
                         if (meta.mimeType === 'application/vnd.google-apps.document') {
                             const exportRes = await fetch(
                                 `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/export?mimeType=text/plain`,
-                                { headers: { Authorization: `Bearer ${accessToken}` } }
+                                { headers }
                             );
-                            if (!exportRes.ok) throw new Error('Não foi possível exportar o texto do Google Docs.');
+                            if (!exportRes.ok) {
+                                throw new Error(exportRes.status === 403 || exportRes.status === 404
+                                    ? 'O documento foi localizado, mas o Google não permitiu ler seu conteúdo. Confira as permissões de compartilhamento.'
+                                    : `Não foi possível exportar o texto do Google Docs (erro ${exportRes.status}).`);
+                            }
                             extractedText = await exportRes.text();
                         } else {
                             const mediaRes = await fetch(
                                 `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
-                                { headers: { Authorization: `Bearer ${accessToken}` } }
+                                { headers }
                             );
-                            if (mediaRes.ok) {
-                                const driveExt = (meta.name || '').split('.').pop().toLowerCase();
-                                if (driveExt === 'docx' || driveExt === 'pdf') {
-                                    const blob = await mediaRes.blob();
-                                    extractedText = await this._extractTextFromFile(new File([blob], meta.name || `arquivo.${driveExt}`));
-                                } else {
-                                    extractedText = await mediaRes.text();
-                                }
+                            if (!mediaRes.ok) {
+                                throw new Error(mediaRes.status === 403 || mediaRes.status === 404
+                                    ? 'O arquivo existe, mas seu conteúdo não está acessível para a conta Google conectada. Verifique o compartilhamento.'
+                                    : `Falha ao baixar o documento do Drive (erro ${mediaRes.status}).`);
+                            }
+                            const driveExt = (meta.name || '').split('.').pop().toLowerCase();
+                            if (driveExt === 'docx' || driveExt === 'pdf') {
+                                const blob = await mediaRes.blob();
+                                extractedText = await this._extractTextFromFile(new File([blob], meta.name || `arquivo.${driveExt}`));
+                            } else if (['txt', 'md', 'text'].includes(driveExt) || meta.mimeType?.startsWith('text/')) {
+                                extractedText = await mediaRes.text();
+                            } else {
+                                throw new Error('O documento foi acessado, mas este formato ainda não é compatível com a leitura automática. Use Google Docs, .docx, .pdf, .txt ou .md.');
                             }
                         }
 
                         if (!extractedText || !extractedText.trim()) {
-                            throw new Error('Não foi possível extrair texto legível deste arquivo. Tente um Google Docs, .txt ou .md.');
+                            throw new Error('O arquivo foi acessado, mas não contém texto legível para análise.');
                         }
 
                         const cleanText = extractedText.trim();
@@ -2366,15 +2393,17 @@ service cloud.firestore {
                         if (autoAnalyze) {
                             await this.analyzeSermonWithAI(cleanText);
                         } else {
-                            this.showToast(`Texto de "${meta.name}" colado no Bibliotecário Digital!`);
+                            this.showToast(`Texto de "${meta.name}" carregado no Bibliotecário Digital!`);
                         }
                     } catch (error) {
                         console.error('Erro ao ler texto do Drive:', error);
-                        this.showToast(error.message || 'Erro ao ler documento do Drive.', 'error');
+                        this.showToast(error.message || 'Não foi possível acessar ou ler o documento do Google Drive.', 'error');
                     } finally {
                         this._setBusy(null);
-                        btn.disabled = false;
-                        btn.innerHTML = originalHtml;
+                        buttons.forEach((button, index) => {
+                            button.disabled = false;
+                            button.innerHTML = originalHtml[index];
+                        });
                     }
                 }
 
@@ -2686,7 +2715,10 @@ service cloud.firestore {
                         return;
                     }
 
-                    const filtered = this.getFilteredSermons();
+                    let filtered = this.getFilteredSermons();
+                    if (this.state.viewMode === 'list') {
+                        filtered = this._applyListSpecificFilters(filtered);
+                    }
                     countEl.textContent = filtered.length === 1
                         ? '1 sermão exibido'
                         : `${filtered.length} sermões exibidos`;
@@ -2806,9 +2838,63 @@ service cloud.firestore {
                     `;
                 }
 
+                _getAvailableListThemes(sermons = this.repo.getAll()) {
+                    const themes = new Set();
+                    sermons.forEach(sermon => (sermon.tags || []).forEach(tag => {
+                        const clean = String(tag || '').trim();
+                        if (clean) themes.add(clean);
+                    }));
+                    return Array.from(themes).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+                }
+
+                _applyListSpecificFilters(sermons) {
+                    return sermons.filter(sermon => {
+                        if (this.state.listStatusFilter !== 'ALL' && sermon.status !== this.state.listStatusFilter) {
+                            return false;
+                        }
+                        const selectedThemes = this.state.listThemeFilters || [];
+                        if (selectedThemes.length) {
+                            const sermonThemes = (sermon.tags || []).map(tag => String(tag).toLocaleLowerCase('pt-BR'));
+                            const matchesTheme = selectedThemes.some(theme => sermonThemes.includes(theme.toLocaleLowerCase('pt-BR')));
+                            if (!matchesTheme) return false;
+                        }
+                        return true;
+                    });
+                }
+
+                toggleListThemeFilter(theme, checked) {
+                    const current = new Set(this.state.listThemeFilters || []);
+                    if (checked) current.add(theme);
+                    else current.delete(theme);
+                    this.state.listThemeFilters = Array.from(current);
+                    this.renderSermons();
+                }
+
+                setListStatusFilter(status) {
+                    this.state.listStatusFilter = status;
+                    this.renderSermons();
+                }
+
+                clearListThemeFilters() {
+                    this.state.listThemeFilters = [];
+                    this.renderSermons();
+                }
+
+                clearListFilters() {
+                    this.state.listThemeFilters = [];
+                    this.state.listStatusFilter = 'ALL';
+                    this.renderSermons();
+                }
+
                 _renderListTable(sermons) {
+                    const availableThemes = this._getAvailableListThemes();
+                    const selectedThemes = this.state.listThemeFilters || [];
+                    const activeThemeCount = selectedThemes.length;
+                    const statusLabel = this.state.listStatusFilter === 'ALL' ? 'Todos' : this.state.listStatusFilter;
+                    const hasListFilters = activeThemeCount > 0 || this.state.listStatusFilter !== 'ALL';
                     return `
                         <div class="bg-parchment-50 border border-parchment-200 rounded-2xl overflow-hidden shadow-2xs">
+                            ${hasListFilters ? `<div class="px-4 py-2 border-b border-parchment-200 flex items-center justify-between gap-2 text-[11px] text-parchment-800"><span>Filtros ativos: ${activeThemeCount ? `${activeThemeCount} tema(s)` : ''}${activeThemeCount && this.state.listStatusFilter !== 'ALL' ? ' · ' : ''}${this.state.listStatusFilter !== 'ALL' ? `Status: ${this.escapeHtml(statusLabel)}` : ''}</span><button type="button" onclick="app.clearListFilters()" class="text-wood-700 hover:underline font-semibold">Limpar filtros</button></div>` : ''}
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left border-collapse">
                                     <thead>
@@ -2820,16 +2906,44 @@ service cloud.firestore {
                                                 </button>
                                             </th>
                                             <th class="py-3.5 px-4">
-                                                <button type="button" onclick="app.toggleListSort('theme')" class="group inline-flex items-center gap-1.5 hover:text-parchment-900 transition cursor-pointer uppercase tracking-wider">
-                                                    <span>Temas</span>
-                                                    ${this._getSortIconHTML('theme')}
-                                                </button>
+                                                <details class="relative inline-block normal-case" onclick="event.stopPropagation()">
+                                                    <summary class="list-none group inline-flex items-center gap-1.5 hover:text-parchment-900 transition cursor-pointer uppercase tracking-wider">
+                                                        <span>Temas</span>
+                                                        <i class="fa-solid fa-filter text-[10px] ${activeThemeCount ? 'text-wood-700' : 'opacity-40'}"></i>
+                                                        ${activeThemeCount ? `<span class="text-[9px] rounded-full bg-wood-700 text-white px-1.5 py-0.5">${activeThemeCount}</span>` : ''}
+                                                    </summary>
+                                                    <div class="absolute left-0 top-full mt-2 z-30 w-64 max-h-72 overflow-y-auto rounded-xl border border-parchment-300 bg-parchment-50 p-3 shadow-xl" onclick="event.stopPropagation()">
+                                                        <div class="flex items-center justify-between gap-2 mb-2">
+                                                            <span class="text-[10px] font-bold uppercase tracking-wider text-parchment-800">Filtrar temas</span>
+                                                            <button type="button" onclick="app.clearListThemeFilters()" class="text-[10px] text-wood-700 hover:underline">Limpar</button>
+                                                        </div>
+                                                        <div class="space-y-1.5">
+                                                            ${availableThemes.map(theme => `
+                                                                <label class="flex items-center gap-2 text-xs text-parchment-900 cursor-pointer hover:bg-parchment-100 rounded-md px-1.5 py-1">
+                                                                    <input type="checkbox" value="${this.escapeHtml(theme)}" ${selectedThemes.includes(theme) ? 'checked' : ''} onchange="app.toggleListThemeFilter(this.value, this.checked)" class="rounded border-parchment-400 text-wood-700 focus:ring-wood-600">
+                                                                    <span>${this.escapeHtml(theme)}</span>
+                                                                </label>
+                                                            `).join('') || '<span class="text-xs text-parchment-700">Nenhum tema cadastrado.</span>'}
+                                                        </div>
+                                                    </div>
+                                                </details>
                                             </th>
                                             <th class="py-3.5 px-4">
-                                                <button type="button" onclick="app.toggleListSort('status')" class="group inline-flex items-center gap-1.5 hover:text-parchment-900 transition cursor-pointer uppercase tracking-wider">
-                                                    <span>Status</span>
-                                                    ${this._getSortIconHTML('status')}
-                                                </button>
+                                                <details class="relative inline-block normal-case" onclick="event.stopPropagation()">
+                                                    <summary class="list-none group inline-flex items-center gap-1.5 hover:text-parchment-900 transition cursor-pointer uppercase tracking-wider">
+                                                        <span>Status</span>
+                                                        <i class="fa-solid fa-filter text-[10px] ${this.state.listStatusFilter !== 'ALL' ? 'text-wood-700' : 'opacity-40'}"></i>
+                                                    </summary>
+                                                    <div class="absolute left-0 top-full mt-2 z-30 w-44 rounded-xl border border-parchment-300 bg-parchment-50 p-3 shadow-xl" onclick="event.stopPropagation()">
+                                                        <label class="block text-[10px] font-bold uppercase tracking-wider text-parchment-800 mb-2">Filtrar status</label>
+                                                        <select onchange="app.setListStatusFilter(this.value)" class="w-full rounded-lg border border-parchment-300 bg-white px-2 py-2 text-xs text-parchment-900 focus:outline-none focus:ring-2 focus:ring-wood-600">
+                                                            <option value="ALL" ${this.state.listStatusFilter === 'ALL' ? 'selected' : ''}>Todos</option>
+                                                            <option value="Rascunho" ${this.state.listStatusFilter === 'Rascunho' ? 'selected' : ''}>Rascunho</option>
+                                                            <option value="Pronto" ${this.state.listStatusFilter === 'Pronto' ? 'selected' : ''}>Pronto</option>
+                                                            <option value="Pregado" ${this.state.listStatusFilter === 'Pregado' ? 'selected' : ''}>Pregado</option>
+                                                        </select>
+                                                    </div>
+                                                </details>
                                             </th>
                                             <th class="py-3.5 px-4">
                                                 <button type="button" onclick="app.toggleListSort('lastPreached')" class="group inline-flex items-center gap-1.5 hover:text-parchment-900 transition cursor-pointer uppercase tracking-wider">
