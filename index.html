@@ -3379,12 +3379,15 @@ service cloud.firestore {
                     this._renderPendingUploadChip('· lendo o conteúdo...');
 
                     let text = '';
+                    this._setBusy('Lendo o arquivo...');
                     try {
                         text = (await this._extractTextFromFile(file)).trim();
                     } catch (err) {
                         console.error('Erro ao ler o arquivo enviado:', err);
                         this.showToast(err.message || 'Não foi possível ler o conteúdo do arquivo.', 'error');
                     }
+
+                    this._setBusy(null);
 
                     // O usuário pode ter removido o arquivo ou fechado a ficha durante a leitura
                     if (this.pendingUploadFile !== file) return;
@@ -3532,6 +3535,7 @@ service cloud.firestore {
                     const textEl = document.getElementById('analyzeBtnText');
 
                     btn.disabled = true;
+                    this._setBusy('A IA está lendo o sermão. Aguarde...');
                     icon.className = 'fa-solid fa-circle-notch fa-spin';
                     textEl.textContent = 'Catalogando...';
 
@@ -3551,8 +3555,8 @@ service cloud.firestore {
 
                         this.showToast(
                             apiKey
-                                ? 'Campos preenchidos com Gemini (gemini-2.5-flash). Revise e salve!'
-                                : 'Campos preenchidos pelo analisador local. Revise e salve!'
+                                ? 'Campos preenchidos com Gemini (gemini-3.8-flash). Revise e salve!'
+                                : 'Sem chave do Gemini: temas estimados por palavras-chave. Revise antes de salvar.'
                         );
                     } catch (error) {
                         console.error('Erro na catalogação com IA:', error);
@@ -3562,21 +3566,40 @@ service cloud.firestore {
                         if (fallback.series) document.getElementById('seriesInput').value = fallback.series;
                         if (fallback.tags.length) document.getElementById('tagsInput').value = fallback.tags.join(', ');
                         if (fallback.summary) document.getElementById('summaryInput').value = fallback.summary;
-                        this.showToast('Falha na API do Gemini; preenchimento feito via analisador local.', 'error');
+                        this.showToast(`Falha no Gemini (${error.message}); temas estimados por palavras-chave. Revise antes de salvar.`, 'error');
                     } finally {
+                        this._setBusy(null);
                         btn.disabled = false;
                         icon.className = 'fa-solid fa-sparkles';
                         textEl.textContent = 'Analisar e Preencher Campos';
                     }
                 }
 
+                // Tela esmaecida com indicador; bloqueia cliques enquanto há processamento
+                _setBusy(message) {
+                    let overlay = document.getElementById('busyOverlay');
+                    if (!message) {
+                        overlay?.remove();
+                        return;
+                    }
+                    if (!overlay) {
+                        overlay = document.createElement('div');
+                        overlay.id = 'busyOverlay';
+                        overlay.setAttribute('role', 'status');
+                        overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#fff;font-weight:600;text-align:center;padding:24px';
+                        overlay.innerHTML = '<div class="w-12 h-12 rounded-full border-4 border-white/30 border-t-white animate-spin"></div><p></p>';
+                        document.body.appendChild(overlay);
+                    }
+                    overlay.querySelector('p').textContent = message;
+                }
+
                 async _callGeminiCataloger(apiKey, sermonText) {
-                    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+                    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
 
                     const payload = {
                         systemInstruction: {
                             parts: [{
-                                text: 'Você é um bibliotecário homilético especializado em catalogar sermões cristãos em português. Extraia os metadados essenciais do texto/esboço do sermão de forma fiel e concisa.'
+                                text: 'Você é um bibliotecário homilético especializado em catalogar sermões cristãos em português. Extraia os metadados essenciais do texto/esboço do sermão de forma fiel e concisa. Em tags, o primeiro item deve ser o assunto central e específico desta mensagem (ex.: Perdão, Ansiedade, Mordomia). Evite rótulos genéricos como Fé, Graça ou Palavra, a menos que sejam de fato o assunto principal.'
                             }]
                         },
                         contents: [{
@@ -3604,7 +3627,8 @@ service cloud.firestore {
                     const res = await fetch(endpoint, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
+                        body: JSON.stringify(payload),
+                        signal: AbortSignal.timeout(90000)
                     });
 
                     if (!res.ok) {
