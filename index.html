@@ -35,17 +35,17 @@
                     },
                     colors: {
                         parchment: {
-                            50: 'rgb(var(--p50) / <alpha-value>)',
-                            100: 'rgb(var(--p100) / <alpha-value>)',
-                            200: 'rgb(var(--p200) / <alpha-value>)',
-                            300: 'rgb(var(--p300) / <alpha-value>)',
-                            800: 'rgb(var(--p800) / <alpha-value>)',
-                            900: 'rgb(var(--p900) / <alpha-value>)',
+                            50: '#FDFBF7',
+                            100: '#F7F3EB',
+                            200: '#EFE7D6',
+                            300: '#E2D4B7',
+                            800: '#4A3F35',
+                            900: '#2C241E',
                         },
                         wood: {
-                            600: 'rgb(var(--w6) / <alpha-value>)',
-                            700: 'rgb(var(--w7) / <alpha-value>)',
-                            800: 'rgb(var(--w8) / <alpha-value>)',
+                            600: '#8C6239',
+                            700: '#6F4E2E',
+                            800: '#543A22',
                         }
                     }
                 }
@@ -55,6 +55,8 @@
 
     <style>
         body {
+            background-color: #F7F3EB;
+            color: #2C241E;
             font-family: 'Inter', sans-serif;
         }
 
@@ -86,21 +88,8 @@
             background: #A69273;
         }
     </style>
-    <!-- PWA -->
-    <link rel="manifest" href="./manifest.json">
-    <meta name="theme-color" content="#2563eb">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="Esboços">
-    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
-    <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-    <link rel="stylesheet" href="./melhorias.css">
-    <script>
-        window.splashInicio = Date.now();
-        if ((localStorage.getItem('tema') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark') document.documentElement.classList.add('dark');
-    </script>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-amber-200 selection:text-parchment-900">
-    <div id="splash"><img src="./icon-192.png" alt=""><p>Estante Virtual de Sermões</p></div>
 
     <!-- Container de Notificações Toast -->
     <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
@@ -206,8 +195,6 @@
                         <!-- Renderizado via JS -->
                     </div>
 
-                    <button type="button" id="agendaBtn" class="bt" title="Agenda"><i class="fa-solid fa-calendar-days"></i> <span class="hidden sm:inline">Agenda</span></button>
-                    <button type="button" id="temaBtn" class="bt" title="Alternar tema claro/escuro" aria-label="Alternar tema"></button>
                     <button type="button" onclick="app.openNewSermonChoiceModal()"
                         class="bg-wood-700 hover:bg-wood-800 text-parchment-50 font-medium text-sm px-4 py-2.5 rounded-xl shadow-sm hover:shadow transition flex items-center gap-2 cursor-pointer">
                         <i class="fa-solid fa-plus"></i>
@@ -2649,14 +2636,5 @@ service cloud.firestore {
             window.app = new HomiliaShelfApp();
         })();
     </script>
-    <script>
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js')
-                    .catch((err) => console.error('Falha ao registrar o service worker:', err));
-            });
-        }
-    </script>
-    <script src="./melhorias.js"></script>
 </body>
 </html>
