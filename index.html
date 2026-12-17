@@ -391,19 +391,34 @@ service cloud.firestore {
                     </div>
                 </div>
 
-                <!-- Opção 2: Vincular sermão existente do Drive -->
-                <button type="button" onclick="app.startLinkExistingFromChoice()"
-                    class="w-full text-left bg-white hover:bg-amber-50/50 border border-parchment-200 hover:border-amber-300 rounded-xl p-4 transition flex items-start gap-3 cursor-pointer">
-                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
-                        <i class="fa-solid fa-link"></i>
-                    </div>
-                    <div class="flex-1">
-                        <h3 class="text-sm font-bold text-parchment-900">Vincular sermão existente</h3>
-                        <p class="text-xs text-parchment-800/75 mt-0.5">
-                            Selecione um arquivo do Drive: o app copia o texto para o Bibliotecário Digital (IA) e já preenche os campos automaticamente.
-                        </p>
-                    </div>
-                </button>
+                <!-- Opções 2 e 3 lado a lado: Vincular do Drive ou Manual -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button type="button" onclick="app.startLinkExistingFromChoice()"
+                        class="w-full text-left bg-white hover:bg-amber-50/50 border border-parchment-200 hover:border-amber-300 rounded-xl p-4 transition flex flex-col gap-2.5 cursor-pointer">
+                        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-link"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-sm font-bold text-parchment-900">Vincular do Drive</h3>
+                            <p class="text-xs text-parchment-800/75 mt-0.5 leading-relaxed">
+                                Seleciona um arquivo do Drive, copia o texto para a IA e preenche os campos.
+                            </p>
+                        </div>
+                    </button>
+
+                    <button type="button" onclick="app.startManualSermonFromChoice()"
+                        class="w-full text-left bg-white hover:bg-parchment-100/80 border border-parchment-200 hover:border-wood-600/40 rounded-xl p-4 transition flex flex-col gap-2.5 cursor-pointer">
+                        <div class="w-10 h-10 rounded-xl bg-parchment-200 text-wood-800 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-pen-to-square"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-sm font-bold text-parchment-900">Cadastrar manualmente</h3>
+                            <p class="text-xs text-parchment-800/75 mt-0.5 leading-relaxed">
+                                Abre a ficha em branco para preencher os dados sem vincular ao Google Drive.
+                            </p>
+                        </div>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -2106,6 +2121,11 @@ service cloud.firestore {
                 startLinkExistingFromChoice() {
                     this.closeNewSermonChoiceModal();
                     this.openFormModal(null, { triggerPicker: true });
+                }
+
+                startManualSermonFromChoice() {
+                    this.closeNewSermonChoiceModal();
+                    this.openFormModal(null, { triggerPicker: false });
                 }
 
                 /* =============================================================
