@@ -382,7 +382,7 @@
                     <div class="space-y-1">
                         <h3 class="text-sm font-bold text-rose-950">Permissão pendente no Cloud Firestore</h3>
                         <p class="text-xs text-rose-900/85 leading-relaxed">
-                            Atualize as regras em <strong>Firebase Console &gt; Firestore Database &gt; Regras</strong> para liberar <code class="bg-rose-100 px-1.5 py-0.5 rounded font-mono">users/{userId}/sermons</code> e <code class="bg-rose-100 px-1.5 py-0.5 rounded font-mono">users/{userId}/config</code>:
+                            Atualize as regras em <strong>Firebase Console &gt; Firestore Database &gt; Regras</strong> para liberar <code class="bg-rose-100 px-1.5 py-0.5 rounded font-mono">users/{userId}/sermons</code>, <code class="bg-rose-100 px-1.5 py-0.5 rounded font-mono">users/{userId}/config</code> e <code class="bg-rose-100 px-1.5 py-0.5 rounded font-mono">users/{userId}/calendar</code>:
                         </p>
                     </div>
                 </div>
@@ -397,6 +397,9 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
     match /users/{userId}/config/{docId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /users/{userId}/calendar/{eventId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
   }
@@ -557,6 +560,20 @@ service cloud.firestore {
                         </button>
                     </div>
                 </div>
+
+                <!-- Opção: Enviar arquivo do computador (.docx / .pdf) -->
+                <button type="button" onclick="app.startUploadFromChoice()"
+                    class="w-full text-left bg-white hover:bg-indigo-50/50 border border-parchment-200 hover:border-indigo-300 rounded-xl p-4 transition flex items-start gap-3 cursor-pointer">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-file-arrow-up"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-parchment-900">Enviar arquivo do computador</h3>
+                        <p class="text-xs text-parchment-800/75 mt-0.5 leading-relaxed">
+                            Escolha um .docx, .pdf, .txt ou .md. A plataforma lê o texto, preenche a ficha com a IA e guarda uma cópia do arquivo na sua pasta do Drive ao salvar.
+                        </p>
+                    </div>
+                </button>
 
                 <!-- Opções 2 e 3 lado a lado: Vincular do Drive ou Manual -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -756,17 +773,27 @@ service cloud.firestore {
                         <label class="block text-xs font-semibold uppercase tracking-wider text-parchment-800">
                             Documento no Google Drive
                         </label>
-                        <button type="button" id="pickDriveFileBtn" onclick="app.openDrivePicker()"
-                            class="text-xs font-semibold text-wood-700 hover:text-wood-900 bg-amber-100/80 hover:bg-amber-200/70 px-2.5 py-1 rounded-lg transition inline-flex items-center gap-1.5 cursor-pointer">
-                            <i class="fa-brands fa-google-drive"></i>
-                            <span>Vincular do Drive</span>
-                        </button>
+                        <div class="flex flex-wrap items-center justify-end gap-1.5">
+                            <button type="button" id="uploadFromComputerBtn" onclick="app.pickSermonFileFromComputer()"
+                                class="text-xs font-semibold text-indigo-800 hover:text-indigo-950 bg-indigo-100/80 hover:bg-indigo-200/70 px-2.5 py-1 rounded-lg transition inline-flex items-center gap-1.5 cursor-pointer">
+                                <i class="fa-solid fa-file-arrow-up"></i>
+                                <span>Enviar do computador</span>
+                            </button>
+                            <button type="button" id="pickDriveFileBtn" onclick="app.openDrivePicker()"
+                                class="text-xs font-semibold text-wood-700 hover:text-wood-900 bg-amber-100/80 hover:bg-amber-200/70 px-2.5 py-1 rounded-lg transition inline-flex items-center gap-1.5 cursor-pointer">
+                                <i class="fa-brands fa-google-drive"></i>
+                                <span>Vincular do Drive</span>
+                            </button>
+                        </div>
+                        <input type="file" id="sermonFileInput" accept=".docx,.pdf,.txt,.md" class="hidden"
+                            onchange="app.handleSermonFileSelected(event)">
                     </div>
                     <div class="relative">
                         <i class="fa-brands fa-google-drive absolute left-3.5 top-1/2 -translate-y-1/2 text-parchment-800/50"></i>
                         <input type="url" id="driveUrlInput" oninput="app.handleDriveUrlManualInput()" placeholder="https://docs.google.com/document/d/..."
                             class="w-full pl-10 pr-3.5 py-2.5 bg-white border border-parchment-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-wood-600/40 focus:border-wood-600">
                     </div>
+                    <div id="pendingUploadChip" class="hidden mt-2 flex items-center justify-between gap-2 bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2 text-xs text-indigo-950"></div>
                 </div>
 
                 <div>
@@ -1031,12 +1058,23 @@ service cloud.firestore {
             const LEGACY_LOCAL_KEY = 'homilia_shelf_sermons_v1';
             const GEMINI_API_KEY_STORAGE = 'homilia_shelf_gemini_api_key_v1';
 
+            // Data local (YYYY-MM-DD) no fuso do dispositivo.
+            // Evita o bug de toISOString(), que devolve a data em UTC e "adianta" o dia à noite no Brasil.
+            function getLocalIsoDate(d = new Date()) {
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, '0');
+                const day = String(d.getDate()).padStart(2, '0');
+                return `${y}-${m}-${day}`;
+            }
+
             class SermonRepository {
                 constructor() {
                     this.mode = 'local';
                     this.userId = null;
                     this.sermonsCache = [];
+                    this.calendarCache = [];
                     this.unsubscribeSnapshot = null;
+                    this.unsubscribeCalendar = null;
                     this.onChangeCallback = null;
                     this.onPermissionErrorCallback = null;
                 }
@@ -1051,6 +1089,7 @@ service cloud.firestore {
                     this.mode = 'cloud';
                     this.userId = userId;
                     this.sermonsCache = [];
+                    this.calendarCache = [];
 
                     const sermonsRef = db.collection('users').doc(userId).collection('sermons');
 
@@ -1077,6 +1116,59 @@ service cloud.firestore {
                             }
                         }
                     );
+
+                    this._subscribeCalendar(userId);
+                }
+
+                // Agenda (eventos avulsos) sincronizada em users/{uid}/calendar
+                _subscribeCalendar(userId) {
+                    const calRef = db.collection('users').doc(userId).collection('calendar');
+
+                    this.unsubscribeCalendar = calRef.onSnapshot(
+                        (snapshot) => {
+                            const items = [];
+                            snapshot.forEach((docSnap) => {
+                                items.push({ id: docSnap.id, ...docSnap.data() });
+                            });
+                            this.calendarCache = items;
+                            if (this.onChangeCallback) {
+                                this.onChangeCallback(this.sermonsCache);
+                            }
+                        },
+                        (error) => {
+                            console.error('Erro no onSnapshot da agenda:', error);
+                            if (error.code === 'permission-denied' && this.onPermissionErrorCallback) {
+                                this.onPermissionErrorCallback();
+                            }
+                        }
+                    );
+
+                    this._migrateLocalCalendar(userId);
+                }
+
+                // Envia para o Firestore os agendamentos que ficaram só neste aparelho (versão anterior)
+                async _migrateLocalCalendar(userId) {
+                    const key = `estante_calendar_v1_${userId}`;
+                    try {
+                        const raw = localStorage.getItem(key);
+                        if (!raw) return;
+                        const local = JSON.parse(raw);
+                        const valid = Array.isArray(local) ? local.filter(ev => ev && ev.id && ev.date) : [];
+                        if (valid.length) {
+                            const calRef = db.collection('users').doc(userId).collection('calendar');
+                            const batch = db.batch();
+                            const now = new Date().toISOString();
+                            valid.forEach((ev) => {
+                                const { id, ...data } = ev;
+                                batch.set(calRef.doc(id), { ...data, updatedAt: now }, { merge: true });
+                            });
+                            await batch.commit();
+                        }
+                        localStorage.removeItem(key);
+                    } catch (err) {
+                        // Mantém os dados locais para tentar de novo (ex.: regras do Firestore ainda não atualizadas)
+                        console.error('Erro ao migrar agenda local para o Firestore:', err);
+                    }
                 }
 
                 disconnectCloud() {
@@ -1084,6 +1176,11 @@ service cloud.firestore {
                         this.unsubscribeSnapshot();
                         this.unsubscribeSnapshot = null;
                     }
+                    if (this.unsubscribeCalendar) {
+                        this.unsubscribeCalendar();
+                        this.unsubscribeCalendar = null;
+                    }
+                    this.calendarCache = [];
                     this.userId = null;
                 }
 
@@ -1249,8 +1346,13 @@ service cloud.firestore {
                     const sermon = this.getById(sermonId);
                     if (!sermon) return null;
 
+                    // Idempotente: se o registro com este id já existe (ex.: outro dispositivo converteu antes), não duplica
+                    if (logEntry.id && (sermon.preachingHistory || []).some(l => l.id === logEntry.id)) {
+                        return sermon;
+                    }
+
                     const newLog = {
-                        id: 'log-' + Date.now(),
+                        id: logEntry.id || ('log-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
                         date: logEntry.date,
                         time: logEntry.time ? logEntry.time.trim() : '',
                         location: logEntry.location.trim(),
@@ -1316,7 +1418,7 @@ service cloud.firestore {
 
                 getCalendarEvents() {
                     const events = [];
-                    const nowIsoDate = new Date().toISOString().split('T')[0];
+                    const nowIsoDate = getLocalIsoDate();
 
                     // 1. Eventos vindos do histórico de pregações dos sermões
                     for (const sermon of this.sermonsCache) {
@@ -1339,30 +1441,22 @@ service cloud.firestore {
                     }
 
                     // 2. Eventos avulsos / agendas registradas diretamente no calendário
-                    try {
-                        const raw = localStorage.getItem(this._calendarKey());
-                        const standalone = raw ? JSON.parse(raw) : [];
-                        if (Array.isArray(standalone)) {
-                            for (const ev of standalone) {
-                                if (!ev.date) continue;
-                                const linkedSermon = ev.sermonId ? this.getById(ev.sermonId) : null;
-                                events.push({
-                                    id: ev.id,
-                                    source: 'standalone',
-                                    sermonId: ev.sermonId || '',
-                                    logId: null,
-                                    date: ev.date,
-                                    time: ev.time || '',
-                                    location: ev.location || '',
-                                    notes: ev.notes || '',
-                                    sermonTitle: linkedSermon ? (linkedSermon.title || 'Sem título') : '',
-                                    scripture: linkedSermon ? (linkedSermon.scripture || '') : '',
-                                    isFuture: ev.date > nowIsoDate
-                                });
-                            }
-                        }
-                    } catch (err) {
-                        console.error('Erro ao ler agendas do calendário:', err);
+                    for (const ev of this._readStandaloneEvents()) {
+                        if (!ev.date) continue;
+                        const linkedSermon = ev.sermonId ? this.getById(ev.sermonId) : null;
+                        events.push({
+                            id: ev.id,
+                            source: 'standalone',
+                            sermonId: ev.sermonId || '',
+                            logId: null,
+                            date: ev.date,
+                            time: ev.time || '',
+                            location: ev.location || '',
+                            notes: ev.notes || '',
+                            sermonTitle: linkedSermon ? (linkedSermon.title || 'Sem título') : '',
+                            scripture: linkedSermon ? (linkedSermon.scripture || '') : '',
+                            isFuture: ev.date > nowIsoDate
+                        });
                     }
 
                     return events.sort((a, b) => {
@@ -1373,6 +1467,9 @@ service cloud.firestore {
                 }
 
                 _readStandaloneEvents() {
+                    if (this.mode === 'cloud' && this.userId) {
+                        return [...this.calendarCache];
+                    }
                     try {
                         const raw = localStorage.getItem(this._calendarKey());
                         const parsed = raw ? JSON.parse(raw) : [];
@@ -1382,8 +1479,30 @@ service cloud.firestore {
                     }
                 }
 
-                _writeStandaloneEvents(list) {
+                async _upsertStandaloneEvent(entry) {
+                    if (this.mode === 'cloud' && this.userId) {
+                        const { id, ...data } = entry;
+                        const idx = this.calendarCache.findIndex(e => e.id === id);
+                        if (idx !== -1) this.calendarCache[idx] = entry; else this.calendarCache.push(entry);
+                        await db.collection('users').doc(this.userId).collection('calendar').doc(id)
+                            .set({ ...data, updatedAt: new Date().toISOString() });
+                        return;
+                    }
+                    const list = this._readStandaloneEvents();
+                    const idx = list.findIndex(e => e.id === entry.id);
+                    if (idx !== -1) list[idx] = entry; else list.push(entry);
                     localStorage.setItem(this._calendarKey(), JSON.stringify(list));
+                }
+
+                async _removeStandaloneEvent(id) {
+                    if (!id) return;
+                    if (this.mode === 'cloud' && this.userId) {
+                        this.calendarCache = this.calendarCache.filter(e => e.id !== id);
+                        await db.collection('users').doc(this.userId).collection('calendar').doc(id).delete();
+                        return;
+                    }
+                    const filtered = this._readStandaloneEvents().filter(e => e.id !== id);
+                    localStorage.setItem(this._calendarKey(), JSON.stringify(filtered));
                 }
 
                 async saveCalendarEntry({ id = null, sermonId = '', date, time = '', location, notes = '' }) {
@@ -1391,7 +1510,7 @@ service cloud.firestore {
                     const cleanTime = (time || '').trim();
                     const cleanLocation = (location || '').trim();
                     const cleanNotes = (notes || '').trim().slice(0, 180);
-                    const nowIsoDate = new Date().toISOString().split('T')[0];
+                    const nowIsoDate = getLocalIsoDate();
 
                     // Se estiver editando um log já existente dentro de um sermão
                     if (id && id.startsWith('sermon-log:')) {
@@ -1438,31 +1557,23 @@ service cloud.firestore {
                                 location: cleanLocation,
                                 notes: cleanNotes
                             });
-                            if (id) {
-                                const filtered = this._readStandaloneEvents().filter(e => e.id !== id);
-                                this._writeStandaloneEvents(filtered);
+                            if (id && !id.startsWith('sermon-log:')) {
+                                await this._removeStandaloneEvent(id);
                             }
                             return;
                         }
                     }
 
                     // Caso contrário (agenda futura ou sem esboço vinculado), salva na agenda do calendário
-                    const list = this._readStandaloneEvents();
                     const entry = {
-                        id: id || ('cal-' + Date.now()),
+                        id: id || ('cal-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
                         sermonId: sermonId || '',
                         date: cleanDate,
                         time: cleanTime,
                         location: cleanLocation,
                         notes: cleanNotes
                     };
-                    const existingIdx = list.findIndex(e => e.id === entry.id);
-                    if (existingIdx !== -1) {
-                        list[existingIdx] = entry;
-                    } else {
-                        list.push(entry);
-                    }
-                    this._writeStandaloneEvents(list);
+                    await this._upsertStandaloneEvent(entry);
                 }
 
                 async deleteCalendarEntry(eventId) {
@@ -1474,8 +1585,54 @@ service cloud.firestore {
                         await this.deletePreachingLog(sermonId, logId);
                         return;
                     }
-                    const filtered = this._readStandaloneEvents().filter(e => e.id !== eventId);
-                    this._writeStandaloneEvents(filtered);
+                    await this._removeStandaloneEvent(eventId);
+                }
+
+                /**
+                 * Converte agendamentos vencidos em pregações realizadas.
+                 * Todo evento avulso vinculado a um esboço, com data de hoje ou anterior,
+                 * vira um registro no histórico do sermão (data, hora, local, notas)
+                 * e o sermão passa a "Pregado". O evento avulso é removido em seguida.
+                 * Retorna quantos agendamentos foram convertidos.
+                 */
+                async reconcileScheduledPreachings() {
+                    if (this._reconciling) return 0;
+                    this._reconciling = true;
+                    let converted = 0;
+                    try {
+                        const today = getLocalIsoDate();
+                        const due = this._readStandaloneEvents()
+                            .filter(ev => ev.sermonId && ev.date && ev.date <= today && this.getById(ev.sermonId))
+                            .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+
+                        for (const ev of due) {
+                            try {
+                                const updated = await this.addPreachingLog(ev.sermonId, {
+                                    id: `log-from-${ev.id}`,
+                                    date: ev.date,
+                                    time: ev.time || '',
+                                    location: ev.location || '',
+                                    notes: ev.notes || ''
+                                });
+                                if (!updated) continue;
+
+                                // No modo nuvem o cache só atualiza no próximo snapshot;
+                                // atualiza já para que o próximo log do mesmo sermão parta do histórico correto.
+                                if (this.mode === 'cloud') {
+                                    const idx = this.sermonsCache.findIndex(x => x.id === ev.sermonId);
+                                    if (idx !== -1) this.sermonsCache[idx] = updated;
+                                }
+
+                                await this._removeStandaloneEvent(ev.id);
+                                converted++;
+                            } catch (err) {
+                                console.error('Erro ao converter agendamento em pregação:', ev, err);
+                            }
+                        }
+                    } finally {
+                        this._reconciling = false;
+                    }
+                    return converted;
                 }
 
                 async importBatch(sermonsArray) {
@@ -1534,9 +1691,10 @@ service cloud.firestore {
                         authResolved: false,
                         calendarMonth: new Date().getMonth(),
                         calendarYear: new Date().getFullYear(),
-                        selectedCalendarDate: new Date().toISOString().split('T')[0]
+                        selectedCalendarDate: getLocalIsoDate()
                     };
 
+                    this.pendingUploadFile = null;
                     this.driveTokenMemory = {
                         accessToken: null,
                         expiresAt: 0
@@ -1558,6 +1716,7 @@ service cloud.firestore {
                             this.state.isLoadingCloud = false;
                             document.getElementById('firestoreRulesBanner').classList.add('hidden');
                             this.renderAll();
+                            this.reconcileCalendar();
 
                             if (this.state.activeSermonId) {
                                 const updated = this.repo.getById(this.state.activeSermonId);
@@ -1579,6 +1738,32 @@ service cloud.firestore {
                     this._startSplashTimer();
                     this._initAuth();
                     this._refreshApiKeyUI();
+                    this._startCalendarWatcher();
+                }
+
+                /* =============================================================
+                   RECONCILIAÇÃO AGENDA -> HISTÓRICO
+                ============================================================= */
+                async reconcileCalendar() {
+                    try {
+                        const count = await this.repo.reconcileScheduledPreachings();
+                        if (count > 0) {
+                            this.renderAll();
+                            this.showToast(count === 1
+                                ? '1 pregação agendada foi registrada como "Pregado".'
+                                : `${count} pregações agendadas foram registradas como "Pregado".`);
+                        }
+                    } catch (err) {
+                        console.error('Erro na reconciliação da agenda:', err);
+                    }
+                }
+
+                _startCalendarWatcher() {
+                    // Cobre o app aberto na virada do dia e o retorno de uma aba/app em segundo plano
+                    setInterval(() => this.reconcileCalendar(), 60 * 1000);
+                    document.addEventListener('visibilitychange', () => {
+                        if (document.visibilityState === 'visible') this.reconcileCalendar();
+                    });
                 }
 
                 /* =============================================================
@@ -1907,6 +2092,26 @@ service cloud.firestore {
                         }
                     }
 
+                    // Sem id salvo (ex.: modo local): procura uma pasta já criada pelo app antes de criar outra
+                    try {
+                        const q = `name='${DRIVE_CONFIG.folderName}' and mimeType='application/vnd.google-apps.folder' and trashed=false`;
+                        const findRes = await fetch(
+                            `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id)&pageSize=1`,
+                            { headers: { Authorization: `Bearer ${accessToken}` } }
+                        );
+                        if (findRes.ok) {
+                            const found = await findRes.json();
+                            if (found.files && found.files.length > 0) {
+                                if (this.repo.mode === 'cloud' && this.repo.userId) {
+                                    await this.repo.saveDriveFolderId(found.files[0].id);
+                                }
+                                return found.files[0].id;
+                            }
+                        }
+                    } catch (err) {
+                        console.warn('Busca da pasta no Drive falhou; criando uma nova.', err);
+                    }
+
                     const createFolderRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
                         method: 'POST',
                         headers: {
@@ -2104,7 +2309,13 @@ service cloud.firestore {
                                 { headers: { Authorization: `Bearer ${accessToken}` } }
                             );
                             if (mediaRes.ok) {
-                                extractedText = await mediaRes.text();
+                                const driveExt = (meta.name || '').split('.').pop().toLowerCase();
+                                if (driveExt === 'docx' || driveExt === 'pdf') {
+                                    const blob = await mediaRes.blob();
+                                    extractedText = await this._extractTextFromFile(new File([blob], meta.name || `arquivo.${driveExt}`));
+                                } else {
+                                    extractedText = await mediaRes.text();
+                                }
                             }
                         }
 
@@ -2683,7 +2894,7 @@ service cloud.firestore {
                     const firstDayOfMonth = new Date(year, month, 1);
                     const startWeekday = firstDayOfMonth.getDay(); // 0 = Dom
                     const daysInMonth = new Date(year, month + 1, 0).getDate();
-                    const todayIso = new Date().toISOString().split('T')[0];
+                    const todayIso = getLocalIsoDate();
 
                     const cells = [];
                     for (let i = 0; i < startWeekday; i++) {
@@ -2868,7 +3079,7 @@ service cloud.firestore {
                     const now = new Date();
                     this.state.calendarYear = now.getFullYear();
                     this.state.calendarMonth = now.getMonth();
-                    this.state.selectedCalendarDate = now.toISOString().split('T')[0];
+                    this.state.selectedCalendarDate = getLocalIsoDate(now);
                     this.renderSermons();
                 }
 
@@ -2884,7 +3095,7 @@ service cloud.firestore {
 
                     document.getElementById('calEditingEventId').value = '';
                     document.getElementById('calEditingSermonId').value = '';
-                    document.getElementById('calDateInput').value = defaultDate || this.state.selectedCalendarDate || new Date().toISOString().split('T')[0];
+                    document.getElementById('calDateInput').value = defaultDate || this.state.selectedCalendarDate || getLocalIsoDate();
                     document.getElementById('calendarModalTitle').textContent = 'Marcar Pregação';
 
                     if (editEventId) {
@@ -3006,6 +3217,7 @@ service cloud.firestore {
                     const titleEl = document.getElementById('formModalTitle');
 
                     form.reset();
+                    this.clearPendingUpload();
                     document.getElementById('sermonId').value = '';
                     document.getElementById('driveFileIdInput').value = '';
                     document.getElementById('driveFolderIdInput').value = '';
@@ -3039,7 +3251,209 @@ service cloud.firestore {
                     }
                 }
 
+                /* =============================================================
+                   UPLOAD DE ARQUIVO DO COMPUTADOR (.docx / .pdf / .txt / .md)
+                ============================================================= */
+                _loadExternalScript(src) {
+                    this._scriptPromises = this._scriptPromises || {};
+                    if (!this._scriptPromises[src]) {
+                        this._scriptPromises[src] = new Promise((resolve, reject) => {
+                            const el = document.createElement('script');
+                            el.src = src;
+                            el.onload = () => resolve();
+                            el.onerror = () => {
+                                delete this._scriptPromises[src];
+                                reject(new Error('Não foi possível carregar o leitor de arquivos. Verifique sua conexão.'));
+                            };
+                            document.head.appendChild(el);
+                        });
+                    }
+                    return this._scriptPromises[src];
+                }
+
+                async _extractTextFromFile(file) {
+                    const ext = (file.name.split('.').pop() || '').toLowerCase();
+                    const MAX_CHARS = 60000;
+
+                    if (ext === 'txt' || ext === 'md') {
+                        return (await file.text()).slice(0, MAX_CHARS);
+                    }
+
+                    if (ext === 'docx') {
+                        await this._loadExternalScript('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js');
+                        const result = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+                        return (result.value || '').slice(0, MAX_CHARS);
+                    }
+
+                    if (ext === 'pdf') {
+                        await this._loadExternalScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+                        const pdfjs = window.pdfjsLib;
+                        pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                        const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+                        let out = '';
+                        for (let i = 1; i <= pdf.numPages && out.length < MAX_CHARS; i++) {
+                            const page = await pdf.getPage(i);
+                            const content = await page.getTextContent();
+                            out += content.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join('') + '\n\n';
+                        }
+                        return out.replace(/[ \t]+\n/g, '\n').trim().slice(0, MAX_CHARS);
+                    }
+
+                    throw new Error('Formato não suportado. Use .docx, .pdf, .txt ou .md.');
+                }
+
+                startUploadFromChoice() {
+                    this.closeNewSermonChoiceModal();
+                    this.openFormModal(null, { triggerPicker: false });
+                    // Chamado direto no clique do usuário, para o navegador permitir abrir o seletor de arquivos
+                    document.getElementById('sermonFileInput').click();
+                }
+
+                pickSermonFileFromComputer() {
+                    document.getElementById('sermonFileInput').click();
+                }
+
+                _formatFileSize(bytes) {
+                    if (bytes < 1024) return `${bytes} B`;
+                    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+                    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+                }
+
+                _renderPendingUploadChip(statusText = '') {
+                    const chip = document.getElementById('pendingUploadChip');
+                    const file = this.pendingUploadFile;
+                    if (!file) {
+                        chip.classList.add('hidden');
+                        chip.innerHTML = '';
+                        return;
+                    }
+                    chip.classList.remove('hidden');
+                    chip.innerHTML = `
+                        <div class="flex items-center gap-2 min-w-0">
+                            <i class="fa-solid fa-cloud-arrow-up text-indigo-700 shrink-0"></i>
+                            <span class="truncate"><strong>${this.escapeHtml(file.name)}</strong> (${this._formatFileSize(file.size)})</span>
+                            <span class="text-indigo-900/70 shrink-0">${this.escapeHtml(statusText || '· será enviado ao Drive ao salvar')}</span>
+                        </div>
+                        <button type="button" onclick="app.clearPendingUpload()" title="Remover arquivo"
+                            class="text-indigo-800/70 hover:text-rose-700 p-1 cursor-pointer shrink-0">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>`;
+                }
+
+                clearPendingUpload() {
+                    this.pendingUploadFile = null;
+                    const chip = document.getElementById('pendingUploadChip');
+                    if (chip) {
+                        chip.classList.add('hidden');
+                        chip.innerHTML = '';
+                    }
+                }
+
+                async handleSermonFileSelected(event) {
+                    const file = event.target.files[0];
+                    event.target.value = '';
+                    if (!file) return;
+
+                    const ext = (file.name.split('.').pop() || '').toLowerCase();
+                    if (ext === 'doc') {
+                        this.showToast('Arquivos .doc antigos não são suportados. Salve como .docx ou .pdf e tente de novo.', 'error');
+                        return;
+                    }
+                    if (!['docx', 'pdf', 'txt', 'md'].includes(ext)) {
+                        this.showToast('Formato não suportado. Use .docx, .pdf, .txt ou .md.', 'error');
+                        return;
+                    }
+                    if (file.size > 25 * 1024 * 1024) {
+                        this.showToast('Arquivo muito grande (limite de 25 MB).', 'error');
+                        return;
+                    }
+
+                    this.pendingUploadFile = file;
+                    this._renderPendingUploadChip('· lendo o conteúdo...');
+
+                    let text = '';
+                    try {
+                        text = (await this._extractTextFromFile(file)).trim();
+                    } catch (err) {
+                        console.error('Erro ao ler o arquivo enviado:', err);
+                        this.showToast(err.message || 'Não foi possível ler o conteúdo do arquivo.', 'error');
+                    }
+
+                    // O usuário pode ter removido o arquivo ou fechado a ficha durante a leitura
+                    if (this.pendingUploadFile !== file) return;
+                    this._renderPendingUploadChip();
+
+                    const titleField = document.getElementById('titleInput');
+                    if (!titleField.value.trim()) {
+                        titleField.value = file.name.replace(/\.(docx|pdf|txt|md)$/i, '');
+                    }
+
+                    if (!text) {
+                        this.showToast('Não foi possível extrair texto (PDF escaneado?). O arquivo será enviado ao Drive; preencha a ficha manualmente.', 'error');
+                        return;
+                    }
+
+                    document.getElementById('aiRawSermonInput').value = text;
+                    const isNewCard = !document.getElementById('sermonId').value;
+                    if (isNewCard) {
+                        await this.analyzeSermonWithAI(text);
+                    } else {
+                        // Em ficha existente não sobrescreve os campos sem o usuário pedir
+                        this.showToast('Texto carregado no Bibliotecário Digital. Clique em "Analisar e Preencher Campos" se quiser atualizar a ficha.');
+                    }
+                }
+
+                async _uploadPendingFileToDrive() {
+                    const file = this.pendingUploadFile;
+                    if (!file) return null;
+
+                    const accessToken = await this.requestDriveAccessToken();
+                    const folderId = await this._getOrCreatePreacherFolder(accessToken);
+
+                    const ext = (file.name.split('.').pop() || '').toLowerCase();
+                    const mimeByExt = {
+                        pdf: 'application/pdf',
+                        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                        txt: 'text/plain',
+                        md: 'text/markdown'
+                    };
+                    const mime = file.type || mimeByExt[ext] || 'application/octet-stream';
+
+                    const boundary = 'estante_' + Date.now().toString(36) + Math.random().toString(36).slice(2);
+                    const metadata = { name: file.name, parents: [folderId] };
+                    const body = new Blob([
+                        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
+                        `--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`,
+                        file,
+                        `\r\n--${boundary}--`
+                    ]);
+
+                    const res = await fetch(
+                        'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink',
+                        {
+                            method: 'POST',
+                            headers: {
+                                Authorization: `Bearer ${accessToken}`,
+                                'Content-Type': `multipart/related; boundary=${boundary}`
+                            },
+                            body
+                        }
+                    );
+                    if (!res.ok) {
+                        const errText = await res.text();
+                        throw new Error(`Falha ao enviar o arquivo ao Drive (${res.status}): ${errText.slice(0, 160)}`);
+                    }
+
+                    const data = await res.json();
+                    return {
+                        driveUrl: data.webViewLink || `https://drive.google.com/file/d/${data.id}/view`,
+                        driveFileId: data.id,
+                        driveFolderId: folderId
+                    };
+                }
+
                 closeFormModal() {
+                    this.clearPendingUpload();
                     const modal = document.getElementById('formModal');
                     modal.classList.add('hidden');
                     modal.classList.remove('flex');
@@ -3269,6 +3683,16 @@ service cloud.firestore {
                     };
 
                     try {
+                        // Se há arquivo escolhido do computador, envia uma cópia ao Drive antes de salvar a ficha
+                        if (this.pendingUploadFile) {
+                            const uploaded = await this._uploadPendingFileToDrive();
+                            if (uploaded) {
+                                payload.driveUrl = uploaded.driveUrl;
+                                payload.driveFileId = uploaded.driveFileId;
+                                payload.driveFolderId = uploaded.driveFolderId;
+                            }
+                        }
+
                         await this.repo.save(payload);
                         this.closeFormModal();
                         this.renderAll();
@@ -3280,6 +3704,10 @@ service cloud.firestore {
                         this.showToast(id ? 'Sermão atualizado!' : 'Sermão salvo na estante!');
                     } catch (error) {
                         console.error('Erro ao salvar sermão:', error);
+                        if (this.pendingUploadFile && /Drive|Token|token|popup|consent/i.test(error.message || '')) {
+                            this.showToast(error.message || 'Não foi possível enviar o arquivo ao Drive. A ficha não foi salva; tente novamente.', 'error');
+                            return;
+                        }
                         if (error.code === 'permission-denied') {
                             document.getElementById('firestoreRulesBanner').classList.remove('hidden');
                         }
@@ -3337,7 +3765,7 @@ service cloud.firestore {
                     document.getElementById('detailDeleteBtn').onclick = () => this.toggleDeleteConfirm(true);
                     document.getElementById('confirmDeleteFinalBtn').onclick = () => this.deleteSermon(sermon.id);
 
-                    document.getElementById('logDateInput').value = new Date().toISOString().split('T')[0];
+                    document.getElementById('logDateInput').value = getLocalIsoDate();
                     document.getElementById('logLocationInput').value = '';
                     document.getElementById('logNotesInput').value = '';
                     this.togglePreachingForm(false);
@@ -3397,7 +3825,7 @@ service cloud.firestore {
                         });
                         if (updated) {
                             document.getElementById('preachingLogForm').reset();
-                            document.getElementById('logDateInput').value = new Date().toISOString().split('T')[0];
+                            document.getElementById('logDateInput').value = getLocalIsoDate();
                             this.togglePreachingForm(false);
                             document.getElementById('detailStatusBadge').innerHTML = this.getStatusBadgeHTML(updated.status);
                             this.renderPreachingHistory(updated);
