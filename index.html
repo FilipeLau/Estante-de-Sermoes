@@ -3690,6 +3690,11 @@ service cloud.firestore {
                                 payload.driveUrl = uploaded.driveUrl;
                                 payload.driveFileId = uploaded.driveFileId;
                                 payload.driveFolderId = uploaded.driveFolderId;
+                                // Já está no Drive: guarda o vínculo na ficha para uma nova tentativa não duplicar o arquivo
+                                document.getElementById('driveUrlInput').value = uploaded.driveUrl;
+                                document.getElementById('driveFileIdInput').value = uploaded.driveFileId;
+                                document.getElementById('driveFolderIdInput').value = uploaded.driveFolderId;
+                                this.clearPendingUpload();
                             }
                         }
 
