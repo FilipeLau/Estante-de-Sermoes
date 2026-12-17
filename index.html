@@ -1709,6 +1709,11 @@ service cloud.firestore {
                         { bg: 'bg-teal-800', border: 'border-teal-900', badge: 'bg-teal-100 text-teal-900' },
                         { bg: 'bg-stone-700', border: 'border-stone-800', badge: 'bg-stone-200 text-stone-900' },
                         { bg: 'bg-orange-800', border: 'border-orange-900', badge: 'bg-orange-100 text-orange-900' },
+                        { bg: 'bg-sky-700', border: 'border-sky-900', badge: 'bg-sky-100 text-sky-900' },
+                        { bg: 'bg-violet-800', border: 'border-violet-900', badge: 'bg-violet-100 text-violet-900' },
+                        { bg: 'bg-fuchsia-800', border: 'border-fuchsia-900', badge: 'bg-fuchsia-100 text-fuchsia-900' },
+                        { bg: 'bg-lime-700', border: 'border-lime-900', badge: 'bg-lime-100 text-lime-900' },
+                        { bg: 'bg-red-700', border: 'border-red-900', badge: 'bg-red-100 text-red-900' },
                     ];
 
                     this.repo.setListeners({
@@ -2404,7 +2409,9 @@ service cloud.firestore {
                     for (let i = 0; i < primaryTag.length; i++) {
                         hash = primaryTag.charCodeAt(i) + ((hash << 5) - hash);
                     }
-                    const index = Math.abs(hash) % this.spineColors.length;
+                    // Temas sugeridos têm cor fixa e exclusiva; os demais usam o hash
+                    const fixed = { 'graça': 0, 'família': 1, 'fé': 2, 'oração': 3, 'missões': 4, 'liderança': 5, 'esperança': 6 };
+                    const index = fixed[primaryTag] ?? Math.abs(hash) % this.spineColors.length;
                     return this.spineColors[index];
                 }
 
