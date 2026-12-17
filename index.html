@@ -187,22 +187,10 @@
             animation: splashBar 1s cubic-bezier(0.4, 0, 0.2, 1) forwards;
         }
 
-        /* Google Picker: sempre centralizado na tela, mesmo com a página rolada */
-        .picker-dialog-bg {
-            position: fixed !important;
-            inset: 0 !important;
-            width: 100% !important;
-            height: 100% !important;
-            z-index: 9000 !important;
-        }
-        .picker-dialog {
-            position: fixed !important;
-            top: 50% !important;
-            left: 50% !important;
-            transform: translate(-50%, -50%) !important;
-            max-width: 100vw;
-            max-height: 100vh;
-            z-index: 9001 !important;
+        /* O Google Picker controla o próprio posicionamento. Não sobrescrever
+           .picker-dialog: isso pode deslocar a janela e alterar o scroll da página. */
+        html.picker-open {
+            overflow: hidden !important;
         }
 
         .book-card {
@@ -2229,7 +2217,19 @@ service cloud.firestore {
 
                 async openDrivePicker() {
                     const btn = document.getElementById('pickDriveFileBtn');
+                    const html = document.documentElement;
+                    const previousScrollY = window.scrollY;
                     btn.disabled = true;
+
+                    // Evita que o foco interno do Picker faça a página de fundo rolar.
+                    const lockPageScroll = () => {
+                        html.classList.add('picker-open');
+                        window.scrollTo(0, previousScrollY);
+                    };
+                    const unlockPageScroll = () => {
+                        html.classList.remove('picker-open');
+                        window.scrollTo(0, previousScrollY);
+                    };
 
                     try {
                         const accessToken = await this.requestDriveAccessToken();
@@ -2244,6 +2244,7 @@ service cloud.firestore {
                             .setSize(Math.min(1051, Math.round(window.innerWidth * 0.95)), Math.min(650, Math.round(window.innerHeight * 0.9)))
                             .setCallback(async (data) => {
                                 if (data.action === window.google.picker.Action.PICKED && data.docs && data.docs.length > 0) {
+                                    unlockPageScroll();
                                     const picked = data.docs[0];
                                     const url = picked.url || `https://drive.google.com/file/d/${picked.id}/view`;
                                     document.getElementById('driveUrlInput').value = url;
@@ -2256,12 +2257,21 @@ service cloud.firestore {
 
                                     this.showToast(`Arquivo "${picked.name}" vinculado! Lendo conteúdo para a IA...`);
                                     await this.fetchTextFromDriveLink(true, picked.id, accessToken);
+                                } else if (
+                                    data.action === window.google.picker.Action.CANCEL ||
+                                    data.action === window.google.picker.Action.CLOSE
+                                ) {
+                                    unlockPageScroll();
                                 }
                             })
                             .build();
 
+                        lockPageScroll();
                         picker.setVisible(true);
+                        // Reforça a posição de rolagem após o Picker montar sua janela.
+                        requestAnimationFrame(() => window.scrollTo(0, previousScrollY));
                     } catch (error) {
+                        unlockPageScroll();
                         console.error('Erro ao abrir Google Picker:', error);
                         this.showToast(error.message || 'Não foi possível abrir o seletor do Google Drive.', 'error');
                     } finally {
@@ -3560,6 +3570,10 @@ service cloud.firestore {
                     icon.className = 'fa-solid fa-circle-notch fa-spin';
                     textEl.textContent = 'Catalogando...';
 
+                    // Garante que o navegador pinte o overlay antes de iniciar
+                    // a análise (especialmente importante no catalogador local síncrono).
+                    await new Promise(resolve => requestAnimationFrame(() => resolve()));
+
                     try {
                         const apiKey = localStorage.getItem(GEMINI_API_KEY_STORAGE);
                         const result = apiKey
@@ -3607,8 +3621,15 @@ service cloud.firestore {
                         overlay = document.createElement('div');
                         overlay.id = 'busyOverlay';
                         overlay.setAttribute('role', 'status');
-                        overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#fff;font-weight:600;text-align:center;padding:24px';
-                        overlay.innerHTML = '<div class="w-12 h-12 rounded-full border-4 border-white/30 border-t-white animate-spin"></div><p></p>';
+                        overlay.setAttribute('aria-live', 'polite');
+                        overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.62);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;font-weight:600;text-align:center;padding:24px;backdrop-filter:blur(3px)';
+                        overlay.innerHTML = '<div style="width:48px;height:48px;border:4px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:busyOverlaySpin .8s linear infinite"></div><p style="margin:0;font-size:15px;line-height:1.5"></p>';
+                        if (!document.getElementById('busyOverlayStyles')) {
+                            const style = document.createElement('style');
+                            style.id = 'busyOverlayStyles';
+                            style.textContent = '@keyframes busyOverlaySpin{to{transform:rotate(360deg)}}';
+                            document.head.appendChild(style);
+                        }
                         document.body.appendChild(overlay);
                     }
                     overlay.querySelector('p').textContent = message;
