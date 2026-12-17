@@ -88,6 +88,13 @@
             background: #A69273;
         }
     </style>
+    <!-- PWA -->
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#6F4E2E">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Esboços">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-amber-200 selection:text-parchment-900">
 
@@ -2635,6 +2642,14 @@ service cloud.firestore {
 
             window.app = new HomiliaShelfApp();
         })();
+    </script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .catch((err) => console.error('Falha ao registrar o service worker:', err));
+            });
+        }
     </script>
 </body>
 </html>
