@@ -3469,10 +3469,9 @@ service cloud.firestore {
                 addSuggestedTag(tag) {
                     const input = document.getElementById('tagsInput');
                     const current = input.value.split(',').map(t => t.trim()).filter(Boolean);
-                    if (!current.some(t => t.toLowerCase() === tag.toLowerCase())) {
-                        current.push(tag);
-                        input.value = current.join(', ');
-                    }
+                    // O tema clicado vira o principal (define a cor da lombada)
+                    const others = current.filter(t => t.toLowerCase() !== tag.toLowerCase());
+                    input.value = [tag, ...others].join(', ');
                     input.focus();
                 }
 
@@ -3632,6 +3631,12 @@ service cloud.firestore {
                     const series = seriesMatch ? seriesMatch[1].trim().slice(0, 60) : '';
 
                     const themeKeywords = [
+                        { term: 'Salvação', words: ['salvação', 'salvo', 'salvos', 'salvador', 'redenção'] },
+                        { term: 'Santidade', words: ['santidade', 'santificação', 'santo', 'pureza'] },
+                        { term: 'Arrependimento', words: ['arrependimento', 'arrepender', 'conversão', 'confissão'] },
+                        { term: 'Adoração', words: ['adoração', 'adorar', 'louvor', 'louvar'] },
+                        { term: 'Sofrimento', words: ['sofrimento', 'aflição', 'tribulação', 'provação', 'dor'] },
+                        { term: 'Amor', words: ['amor', 'amar', 'amai'] },
                         { term: 'Graça', words: ['graça', 'favor', 'perdão', 'justificação', 'misericórdia'] },
                         { term: 'Fé', words: ['fé', 'confiança', 'crer', 'creia'] },
                         { term: 'Oração', words: ['oração', 'orar', 'intercessão', 'clamor'] },
@@ -3641,11 +3646,18 @@ service cloud.firestore {
                         { term: 'Esperança', words: ['esperança', 'promessa', 'futuro', 'eterno', 'reino'] }
                     ];
 
-                    const lowerText = text.toLowerCase();
-                    const detectedTags = themeKeywords
-                        .filter(k => k.words.some(w => lowerText.includes(w)))
+                    const lowerText = text.normalize('NFC').toLowerCase();
+                    // Conta só palavras inteiras e ordena pelo tema mais presente no texto
+                    const countWord = w => (lowerText.match(new RegExp(`(?<!\\p{L})${w}(?!\\p{L})`, 'gu')) || []).length;
+                    const scored = themeKeywords
+                        .map(k => ({ term: k.term, score: k.words.reduce((n, w) => n + countWord(w), 0) }))
+                        .filter(k => k.score > 0)
+                        .sort((a, b) => b.score - a.score);
+                    // Descarta menções de passagem: exige ao menos 1/3 da pontuação do tema principal
+                    const detectedTags = scored
+                        .filter(k => k.score >= scored[0].score / 3)
                         .map(k => k.term)
-                        .slice(0, 4);
+                        .slice(0, 3);
 
                     if (detectedTags.length === 0) detectedTags.push('Palavra');
 
