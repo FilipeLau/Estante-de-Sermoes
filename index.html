@@ -156,8 +156,10 @@
         [data-theme="dark"] .text-amber-800 {
             color: #E4E4E7 !important;
         }
+        /* As lombadas usam cores HSL calculadas por tema. Mantemos a saturação
+           também no modo escuro para que temas diferentes continuem distinguíveis. */
         [data-theme="dark"] .book-spine {
-            filter: saturate(0.28) brightness(0.78);
+            filter: brightness(0.88);
         }
 
         /* Tela de Abertura (Splash Screen) */
@@ -2435,15 +2437,32 @@ service cloud.firestore {
                    ESTÉTICA, DATAS E FILTROS
                 ============================================================= */
                 getThemeColor(tags) {
-                    const primaryTag = (tags && tags.length > 0 ? tags[0] : 'Geral').toLowerCase().trim();
-                    let hash = 0;
+                    // A primeira tag é sempre o tema principal da lombada.
+                    // Normalizamos acentos, caixa e espaços para manter a cor estável.
+                    const rawTag = Array.isArray(tags) && tags.length
+                        ? tags[0]
+                        : (typeof tags === 'string' ? tags.split(',')[0] : 'Geral');
+                    const primaryTag = String(rawTag || 'Geral')
+                        .normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '')
+                        .toLocaleLowerCase('pt-BR')
+                        .trim()
+                        .replace(/\s+/g, ' ') || 'geral';
+
+                    // Hash FNV-1a de 32 bits: cada tema gera sua própria cor,
+                    // sem ficar limitado a uma pequena lista de classes Tailwind.
+                    let hash = 2166136261;
                     for (let i = 0; i < primaryTag.length; i++) {
-                        hash = primaryTag.charCodeAt(i) + ((hash << 5) - hash);
+                        hash ^= primaryTag.charCodeAt(i);
+                        hash = Math.imul(hash, 16777619);
                     }
-                    // Temas sugeridos têm cor fixa e exclusiva; os demais usam o hash
-                    const fixed = { 'graça': 0, 'família': 1, 'fé': 2, 'oração': 3, 'missões': 4, 'liderança': 5, 'esperança': 6 };
-                    const index = fixed[primaryTag] ?? Math.abs(hash) % this.spineColors.length;
-                    return this.spineColors[index];
+                    const unsignedHash = hash >>> 0;
+                    const hue = unsignedHash % 360;
+                    const saturation = 66 + ((unsignedHash >>> 9) % 13); // 66–78%
+                    const lightness = 35 + ((unsignedHash >>> 17) % 11); // 35–45%
+                    const bg = `hsl(${hue} ${saturation}% ${lightness}%)`;
+
+                    return { bg, border: bg, badge: bg, primaryTag };
                 }
 
                 getStatusBadgeHTML(status) {
@@ -2745,7 +2764,7 @@ service cloud.firestore {
                     return `
                         <article onclick="app.openDetailModal('${sermon.id}')"
                             class="book-card bg-parchment-50 border border-parchment-200 rounded-2xl overflow-hidden flex cursor-pointer shadow-2xs">
-                            <div class="book-spine w-3.5 ${color.bg} shrink-0"></div>
+                            <div class="book-spine w-3.5 shrink-0" style="background-color: ${color.bg}"></div>
 
                             <div class="flex-1 p-5 flex flex-col justify-between gap-4 min-w-0">
                                 <div class="space-y-2.5">
@@ -2829,7 +2848,7 @@ service cloud.firestore {
                                                 <tr onclick="app.openDetailModal('${s.id}')" class="hover:bg-parchment-100/70 transition cursor-pointer">
                                                     <td class="py-3.5 px-4">
                                                         <div class="flex items-start gap-2.5">
-                                                            <span class="w-2 h-8 rounded-full ${color.bg} mt-0.5 shrink-0"></span>
+                                                            <span class="w-2 h-8 rounded-full mt-0.5 shrink-0" style="background-color: ${color.bg}"></span>
                                                             <div>
                                                                 <div class="font-serif font-bold text-parchment-900">${this.escapeHtml(s.title)}</div>
                                                                 <div class="text-xs text-wood-700 font-medium">${this.escapeHtml(s.scripture || '')} ${s.series ? `• <span class="italic text-parchment-800/65">${this.escapeHtml(s.series)}</span>` : ''}</div>
@@ -3817,7 +3836,9 @@ service cloud.firestore {
                     this.state.activeSermonId = sermon.id;
                     const color = this.getThemeColor(sermon.tags);
 
-                    document.getElementById('detailTopBanner').className = `h-3 w-full ${color.bg}`;
+                    const detailBanner = document.getElementById('detailTopBanner');
+                    detailBanner.className = 'h-3 w-full';
+                    detailBanner.style.backgroundColor = color.bg;
                     document.getElementById('detailScripture').textContent = sermon.scripture || 'Texto Livre';
                     document.getElementById('detailSeries').textContent = sermon.series ? `Série: ${sermon.series}` : '';
                     document.getElementById('detailStatusBadge').innerHTML = this.getStatusBadgeHTML(sermon.status);
