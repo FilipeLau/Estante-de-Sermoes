@@ -35,17 +35,17 @@
                     },
                     colors: {
                         parchment: {
-                            50: '#FDFBF7',
-                            100: '#F7F3EB',
-                            200: '#EFE7D6',
-                            300: '#E2D4B7',
-                            800: '#4A3F35',
-                            900: '#2C241E',
+                            50: 'rgb(var(--c-surface-50) / <alpha-value>)',
+                            100: 'rgb(var(--c-surface-100) / <alpha-value>)',
+                            200: 'rgb(var(--c-surface-200) / <alpha-value>)',
+                            300: 'rgb(var(--c-surface-300) / <alpha-value>)',
+                            800: 'rgb(var(--c-ink-800) / <alpha-value>)',
+                            900: 'rgb(var(--c-ink-900) / <alpha-value>)',
                         },
                         wood: {
-                            600: '#8C6239',
-                            700: '#6F4E2E',
-                            800: '#543A22',
+                            600: 'rgb(var(--c-accent-600) / <alpha-value>)',
+                            700: 'rgb(var(--c-accent-700) / <alpha-value>)',
+                            800: 'rgb(var(--c-accent-800) / <alpha-value>)',
                         }
                     }
                 }
@@ -53,11 +53,138 @@
         };
     </script>
 
+    <script>
+        // Aplica o tema salvo antes do primeiro paint para evitar flash visual
+        (function () {
+            try {
+                const savedTheme = localStorage.getItem('estante_theme_v1') || 'parchment';
+                document.documentElement.setAttribute('data-theme', savedTheme);
+            } catch (e) {
+                document.documentElement.setAttribute('data-theme', 'parchment');
+            }
+        })();
+    </script>
+
     <style>
+        /* Tema 1: Pergaminho (Padrão atual bege/marrom) */
+        :root,
+        [data-theme="parchment"] {
+            --c-surface-50: 253 251 247;   /* #FDFBF7 */
+            --c-surface-100: 247 243 235;  /* #F7F3EB */
+            --c-surface-200: 239 231 214;  /* #EFE7D6 */
+            --c-surface-300: 226 212 183;  /* #E2D4B7 */
+            --c-ink-800: 74 63 53;         /* #4A3F35 */
+            --c-ink-900: 44 36 30;         /* #2C241E */
+            --c-accent-600: 140 98 57;     /* #8C6239 */
+            --c-accent-700: 111 78 46;     /* #6F4E2E */
+            --c-accent-800: 84 58 34;      /* #543A22 */
+            --c-scroll-track: #EFE7D6;
+            --c-scroll-thumb: #C7B699;
+            --c-scroll-thumb-hover: #A69273;
+            --c-accent-fg: #FDFBF7;
+        }
+
+        /* Tema 2: Claro Vivo (Fundo branco e cores mais vibrantes) */
+        [data-theme="light"] {
+            --c-surface-50: 255 255 255;   /* #FFFFFF */
+            --c-surface-100: 248 250 252;  /* #F8FAFC */
+            --c-surface-200: 226 232 240;  /* #E2E8F0 */
+            --c-surface-300: 203 213 225;  /* #CBD5E1 */
+            --c-ink-800: 51 65 85;         /* #334155 */
+            --c-ink-900: 15 23 42;         /* #0F172A */
+            --c-accent-600: 79 70 229;     /* #4F46E5 Indigo vivo */
+            --c-accent-700: 67 56 202;     /* #4338CA */
+            --c-accent-800: 55 48 163;     /* #3730A3 */
+            --c-scroll-track: #F1F5F9;
+            --c-scroll-thumb: #CBD5E1;
+            --c-scroll-thumb-hover: #94A3B8;
+            --c-accent-fg: #FFFFFF;
+        }
+
+        /* Tema 3: Escuro Discreto (Fundo preto/cinza bem escuro e paleta monocromática) */
+        [data-theme="dark"] {
+            --c-surface-50: 24 24 27;      /* #18181B */
+            --c-surface-100: 9 9 11;       /* #09090B */
+            --c-surface-200: 39 39 42;     /* #27272A */
+            --c-surface-300: 63 63 70;     /* #3F3F46 */
+            --c-ink-800: 212 212 216;      /* #D4D4D8 */
+            --c-ink-900: 244 244 245;      /* #F4F4F5 */
+            --c-accent-600: 113 113 122;   /* #71717A Zinc discreto */
+            --c-accent-700: 82 82 91;      /* #52525B */
+            --c-accent-800: 63 63 70;      /* #3F3F46 */
+            --c-scroll-track: #18181B;
+            --c-scroll-thumb: #3F3F46;
+            --c-scroll-thumb-hover: #52525B;
+            --c-accent-fg: #F4F4F5;
+        }
+
         body {
-            background-color: #F7F3EB;
-            color: #2C241E;
+            background-color: rgb(var(--c-surface-100));
+            color: rgb(var(--c-ink-900));
             font-family: 'Inter', sans-serif;
+            transition: background-color 0.25s ease, color 0.25s ease;
+        }
+
+        /* Adaptações discretas para o tema escuro em áreas que usam bg-white fixo */
+        [data-theme="dark"] .bg-white {
+            background-color: #1F1F23 !important;
+            color: #F4F4F5 !important;
+            border-color: #3F3F46 !important;
+        }
+        [data-theme="dark"] .bg-white:hover {
+            background-color: #27272A !important;
+        }
+        [data-theme="dark"] input,
+        [data-theme="dark"] select,
+        [data-theme="dark"] textarea {
+            background-color: #18181B !important;
+            color: #F4F4F5 !important;
+            border-color: #3F3F46 !important;
+        }
+        [data-theme="dark"] .bg-amber-50,
+        [data-theme="dark"] .bg-amber-50\/90,
+        [data-theme="dark"] .bg-amber-100,
+        [data-theme="dark"] .bg-amber-100\/80 {
+            background-color: #232327 !important;
+            border-color: #3F3F46 !important;
+            color: #E4E4E7 !important;
+        }
+        [data-theme="dark"] .text-amber-950,
+        [data-theme="dark"] .text-amber-900,
+        [data-theme="dark"] .text-amber-900\/80,
+        [data-theme="dark"] .text-amber-900\/75,
+        [data-theme="dark"] .text-amber-800 {
+            color: #E4E4E7 !important;
+        }
+        [data-theme="dark"] .book-spine {
+            filter: saturate(0.28) brightness(0.78);
+        }
+
+        /* Tela de Abertura (Splash Screen) */
+        #splashScreen {
+            opacity: 1;
+            visibility: visible;
+            transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.45s ease;
+        }
+        #splashScreen.splash-hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+        @keyframes splashFadeUp {
+            from { opacity: 0; transform: translateY(10px) scale(0.97); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .splash-content {
+            animation: splashFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        @keyframes splashBar {
+            from { transform: scaleX(0); }
+            to { transform: scaleX(1); }
+        }
+        .splash-progress-bar {
+            transform-origin: left;
+            animation: splashBar 1s cubic-bezier(0.4, 0, 0.2, 1) forwards;
         }
 
         .book-card {
@@ -78,14 +205,14 @@
             height: 8px;
         }
         ::-webkit-scrollbar-track {
-            background: #EFE7D6;
+            background: var(--c-scroll-track);
         }
         ::-webkit-scrollbar-thumb {
-            background: #C7B699;
+            background: var(--c-scroll-thumb);
             border-radius: 4px;
         }
         ::-webkit-scrollbar-thumb:hover {
-            background: #A69273;
+            background: var(--c-scroll-thumb-hover);
         }
     </style>
     <!-- PWA -->
@@ -102,9 +229,31 @@
     <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
     <!-- =====================================================================
+         TELA DE ABERTURA (SPLASH SCREEN — 1 SEGUNDO + TRANSIÇÃO SUAVE)
+    ====================================================================== -->
+    <div id="splashScreen" class="fixed inset-0 z-[60] bg-parchment-100 flex flex-col items-center justify-center p-6 select-none">
+        <div class="splash-content flex flex-col items-center text-center space-y-5 max-w-xs w-full">
+            <div class="w-20 h-20 rounded-3xl bg-wood-700 text-parchment-50 flex items-center justify-center shadow-lg">
+                <i class="fa-solid fa-book-bible text-3xl"></i>
+            </div>
+            <div class="space-y-1">
+                <h1 class="font-serif text-2xl sm:text-3xl font-bold text-parchment-900 tracking-tight">
+                    Estante Virtual de Sermões
+                </h1>
+                <p class="text-xs font-medium uppercase tracking-widest text-parchment-800/60">
+                    Estante Homilética
+                </p>
+            </div>
+            <div class="w-36 h-1 bg-parchment-200 rounded-full overflow-hidden mt-2">
+                <div class="splash-progress-bar h-full w-full bg-wood-700 rounded-full"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
          TELA DE LOGIN COM GOOGLE
     ====================================================================== -->
-    <div id="authScreen" class="fixed inset-0 z-50 bg-parchment-100 flex items-center justify-center p-4 overflow-y-auto">
+    <div id="authScreen" class="fixed inset-0 z-50 bg-parchment-100 hidden items-center justify-center p-4 overflow-y-auto">
         <div class="max-w-md w-full bg-parchment-50 border border-parchment-200 rounded-3xl shadow-xl overflow-hidden">
             <div class="h-2.5 w-full bg-gradient-to-r from-wood-800 via-wood-600 to-amber-700"></div>
 
@@ -196,8 +345,14 @@
                     </div>
                 </div>
 
-                <!-- Perfil do Pregador e Novo Sermão -->
+                <!-- Perfil do Pregador, Tema e Novo Sermão -->
                 <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <button type="button" id="themeToggleBtn" onclick="app.cycleTheme()"
+                        title="Alternar tema de cores (Pergaminho / Claro / Escuro)"
+                        class="w-9 h-9 rounded-xl bg-parchment-100/90 hover:bg-parchment-200/80 border border-parchment-200 text-parchment-800 flex items-center justify-center transition cursor-pointer shrink-0">
+                        <i id="themeToggleIcon" class="fa-solid fa-swatchbook text-sm"></i>
+                    </button>
+
                     <div id="userProfileBar" class="flex items-center gap-2 bg-parchment-100/90 border border-parchment-200 rounded-xl px-2.5 py-1.5">
                         <!-- Renderizado via JS -->
                     </div>
@@ -1114,7 +1269,12 @@ service cloud.firestore {
                         statusFilter: 'ALL',
                         themeFilter: 'ALL',
                         activeSermonId: null,
-                        isLoadingCloud: false
+                        isLoadingCloud: false,
+                        sortField: 'updatedAt',
+                        sortDir: 'desc',
+                        theme: localStorage.getItem('estante_theme_v1') || 'parchment',
+                        splashDone: false,
+                        authResolved: false
                     };
 
                     this.driveTokenMemory = {
@@ -1155,8 +1315,69 @@ service cloud.firestore {
                         }
                     });
 
+                    this._applyTheme(this.state.theme, false);
+                    this._startSplashTimer();
                     this._initAuth();
                     this._refreshApiKeyUI();
+                }
+
+                /* =============================================================
+                   TELA DE ABERTURA (SPLASH) & TEMAS DE CORES
+                ============================================================= */
+                _startSplashTimer() {
+                    setTimeout(() => {
+                        this.state.splashDone = true;
+                        this._maybeDismissSplash();
+                    }, 1050);
+                }
+
+                _maybeDismissSplash() {
+                    if (!this.state.splashDone || !this.state.authResolved) return;
+
+                    if (this.state.authMode === 'unauthenticated') {
+                        this._showAuthScreen();
+                    } else {
+                        this._hideAuthScreen();
+                    }
+
+                    const splash = document.getElementById('splashScreen');
+                    if (splash && !splash.classList.contains('splash-hidden')) {
+                        splash.classList.add('splash-hidden');
+                        setTimeout(() => splash.remove(), 500);
+                    }
+                }
+
+                cycleTheme() {
+                    const order = ['parchment', 'light', 'dark'];
+                    const nextIdx = (order.indexOf(this.state.theme) + 1) % order.length;
+                    this._applyTheme(order[nextIdx], true);
+                }
+
+                _applyTheme(themeName, notify = false) {
+                    const validThemes = ['parchment', 'light', 'dark'];
+                    const target = validThemes.includes(themeName) ? themeName : 'parchment';
+                    this.state.theme = target;
+                    document.documentElement.setAttribute('data-theme', target);
+                    localStorage.setItem('estante_theme_v1', target);
+
+                    const metaTheme = document.querySelector('meta[name="theme-color"]');
+                    const btn = document.getElementById('themeToggleBtn');
+                    const icon = document.getElementById('themeToggleIcon');
+
+                    const meta = {
+                        parchment: { color: '#6F4E2E', icon: 'fa-solid fa-swatchbook text-sm', label: 'Tema Pergaminho (clique para Claro)' },
+                        light: { color: '#4338CA', icon: 'fa-solid fa-sun text-sm', label: 'Tema Claro Vivo (clique para Escuro)' },
+                        dark: { color: '#09090B', icon: 'fa-solid fa-moon text-sm', label: 'Tema Escuro (clique para Pergaminho)' }
+                    }[target];
+
+                    if (metaTheme) metaTheme.setAttribute('content', meta.color);
+                    if (icon) icon.className = meta.icon;
+                    if (btn) btn.title = meta.label;
+
+                    if (notify) {
+                        const names = { parchment: 'Pergaminho', light: 'Claro Vivo', dark: 'Escuro' };
+                        this.showToast(`Tema alterado para: ${names[target]}`);
+                    }
                 }
 
                 /* =============================================================
@@ -1164,12 +1385,15 @@ service cloud.firestore {
                 ============================================================= */
                 _initAuth() {
                     auth.onAuthStateChanged((user) => {
+                        this.state.authResolved = true;
                         if (user) {
                             this.state.authMode = 'cloud';
                             this.state.currentUser = user;
                             this.state.isLoadingCloud = true;
 
-                            this._hideAuthScreen();
+                            if (this.state.splashDone) {
+                                this._hideAuthScreen();
+                            }
                             this._renderHeaderUser();
                             this.repo.connectCloud(user.uid);
                             this._checkMigrationBanner(user.uid);
@@ -1179,8 +1403,11 @@ service cloud.firestore {
                             this.state.currentUser = null;
                             this.driveTokenMemory = { accessToken: null, expiresAt: 0 };
                             this.repo.disconnectCloud();
-                            this._showAuthScreen();
+                            if (this.state.splashDone) {
+                                this._showAuthScreen();
+                            }
                         }
+                        this._maybeDismissSplash();
                     });
                 }
 
@@ -1784,7 +2011,54 @@ service cloud.firestore {
                             }
                         }
                         return true;
-                    });
+                    }).sort((a, b) => this._compareSermons(a, b));
+                }
+
+                toggleListSort(field) {
+                    if (this.state.sortField === field) {
+                        this.state.sortDir = this.state.sortDir === 'asc' ? 'desc' : 'asc';
+                    } else {
+                        this.state.sortField = field;
+                        this.state.sortDir = field === 'lastPreached' ? 'desc' : 'asc';
+                    }
+                    this.renderSermons();
+                }
+
+                _compareSermons(a, b) {
+                    const dir = this.state.sortDir === 'asc' ? 1 : -1;
+                    const field = this.state.sortField;
+
+                    if (field === 'title') {
+                        return (a.title || '').localeCompare(b.title || '', 'pt-BR') * dir;
+                    }
+                    if (field === 'theme') {
+                        const ta = (a.tags && a.tags[0]) ? a.tags[0] : '';
+                        const tb = (b.tags && b.tags[0]) ? b.tags[0] : '';
+                        return ta.localeCompare(tb, 'pt-BR') * dir;
+                    }
+                    if (field === 'status') {
+                        const order = { Rascunho: 1, Pronto: 2, Pregado: 3 };
+                        return ((order[a.status] || 0) - (order[b.status] || 0)) * dir;
+                    }
+                    if (field === 'lastPreached') {
+                        const la = this.getLastPreaching(a)?.date || '';
+                        const lb = this.getLastPreaching(b)?.date || '';
+                        if (!la && !lb) return 0;
+                        if (!la) return 1;
+                        if (!lb) return -1;
+                        return la.localeCompare(lb) * dir;
+                    }
+                    // Fallback padrão: updatedAt
+                    return (new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+                }
+
+                _getSortIconHTML(field) {
+                    if (this.state.sortField !== field) {
+                        return `<i class="fa-solid fa-sort text-[10px] opacity-35 group-hover:opacity-75 transition"></i>`;
+                    }
+                    return this.state.sortDir === 'asc'
+                        ? `<i class="fa-solid fa-sort-up text-[10px] text-wood-700"></i>`
+                        : `<i class="fa-solid fa-sort-down text-[10px] text-wood-700"></i>`;
                 }
 
                 /* =============================================================
@@ -2006,11 +2280,31 @@ service cloud.firestore {
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left border-collapse">
                                     <thead>
-                                        <tr class="bg-parchment-100 border-b border-parchment-200 text-[11px] font-semibold uppercase tracking-wider text-parchment-800/75">
-                                            <th class="py-3.5 px-4">Sermão / Texto Base</th>
-                                            <th class="py-3.5 px-4">Temas</th>
-                                            <th class="py-3.5 px-4">Status</th>
-                                            <th class="py-3.5 px-4">Última Pregação</th>
+                                        <tr class="bg-parchment-100 border-b border-parchment-200 text-[11px] font-semibold uppercase tracking-wider text-parchment-800/75 select-none">
+                                            <th class="py-3.5 px-4">
+                                                <button type="button" onclick="app.toggleListSort('title')" class="group inline-flex items-center gap-1.5 hover:text-parchment-900 transition cursor-pointer uppercase tracking-wider">
+                                                    <span>Sermão / Texto Base</span>
+                                                    ${this._getSortIconHTML('title')}
+                                                </button>
+                                            </th>
+                                            <th class="py-3.5 px-4">
+                                                <button type="button" onclick="app.toggleListSort('theme')" class="group inline-flex items-center gap-1.5 hover:text-parchment-900 transition cursor-pointer uppercase tracking-wider">
+                                                    <span>Temas</span>
+                                                    ${this._getSortIconHTML('theme')}
+                                                </button>
+                                            </th>
+                                            <th class="py-3.5 px-4">
+                                                <button type="button" onclick="app.toggleListSort('status')" class="group inline-flex items-center gap-1.5 hover:text-parchment-900 transition cursor-pointer uppercase tracking-wider">
+                                                    <span>Status</span>
+                                                    ${this._getSortIconHTML('status')}
+                                                </button>
+                                            </th>
+                                            <th class="py-3.5 px-4">
+                                                <button type="button" onclick="app.toggleListSort('lastPreached')" class="group inline-flex items-center gap-1.5 hover:text-parchment-900 transition cursor-pointer uppercase tracking-wider">
+                                                    <span>Última Pregação</span>
+                                                    ${this._getSortIconHTML('lastPreached')}
+                                                </button>
+                                            </th>
                                             <th class="py-3.5 px-4 text-right">Ações</th>
                                         </tr>
                                     </thead>
