@@ -793,7 +793,9 @@ service cloud.firestore {
                                 <span>Vincular do Drive</span>
                             </button>
                         </div>
-                        <input type="file" id="sermonFileInput" accept=".docx,.pdf,.txt,.md,.rtf,.odt,.pages" class="hidden"
+                        <!-- Sem filtro nativo: alguns navegadores/sistemas não identificam .pages corretamente.
+                             A validação de extensão é feita em handleSermonFileSelected. -->
+                        <input type="file" id="sermonFileInput" accept="*/*" class="hidden"
                             onchange="app.handleSermonFileSelected(event)">
                     </div>
                     <div class="relative">
@@ -989,7 +991,8 @@ service cloud.firestore {
     <!-- =====================================================================
          LEITOR INTERNO DE DOCUMENTOS
     ====================================================================== -->
-    <input type="file" id="documentUpdateInput" accept=".docx,.pdf,.txt,.md,.rtf,.odt,.pages" class="hidden" onchange="app.handleOriginalUpdateSelected(event)">
+    <!-- Mantém o seletor amplo pelo mesmo motivo do upload inicial; a aplicação valida a extensão. -->
+    <input type="file" id="documentUpdateInput" accept="*/*" class="hidden" onchange="app.handleOriginalUpdateSelected(event)">
 
     <div id="documentUpdateChoiceModal" class="fixed inset-0 z-[85] hidden items-center justify-center p-4 bg-parchment-900/60 backdrop-blur-sm">
         <div class="bg-parchment-50 border border-parchment-200 rounded-2xl shadow-2xl w-full max-w-lg p-6 space-y-4">
@@ -3808,7 +3811,7 @@ service cloud.firestore {
                         return out.replace(/[ \t]+\n/g, '\n').trim().slice(0, MAX_CHARS);
                     }
 
-                    throw new Error('Formato não suportado. Use .docx, .pdf, .txt, .md, .rtf ou .odt.');
+                    throw new Error('Formato não suportado. Use .docx, .pdf, .txt, .md, .rtf, .odt ou .pages.');
                 }
 
                 startUploadFromChoice() {
@@ -3870,7 +3873,7 @@ service cloud.firestore {
                         return;
                     }
                     if (!['docx', 'pdf', 'txt', 'md', 'rtf', 'odt', 'pages'].includes(ext)) {
-                        this.showToast('Formato não suportado. Use .docx, .pdf, .txt, .md, .rtf, .odt ou .pages.', 'error');
+                        this.showToast('Formato não suportado. São aceitos .docx, .pdf, .txt, .md, .rtf, .odt e .pages.', 'error');
                         return;
                     }
                     if (file.size > 25 * 1024 * 1024) {
@@ -3985,7 +3988,9 @@ service cloud.firestore {
                         odt: 'application/vnd.oasis.opendocument.text',
                         pages: 'application/vnd.apple.pages'
                     };
-                    const mime = file.type || mimeByExt[ext] || 'application/octet-stream';
+                    // Alguns navegadores classificam arquivos .pages como ZIP ou octet-stream.
+                    // Forçamos o MIME Apple Pages para preservar a identificação no Google Drive.
+                    const mime = ext === 'pages' ? mimeByExt.pages : (file.type || mimeByExt[ext] || 'application/octet-stream');
                     const boundary = 'estante_' + Date.now().toString(36) + Math.random().toString(36).slice(2);
                     const metadata = { name: file.name, parents: [folderId] };
                     const body = new Blob([
