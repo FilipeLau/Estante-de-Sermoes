@@ -952,10 +952,10 @@ service cloud.firestore {
     <!-- =====================================================================
          MODAL: OPÇÕES DE ARMAZENAMENTO DO DOCUMENTO
     ====================================================================== -->
-    <div id="documentModeModal" class="fixed inset-0 z-[70] hidden items-center justify-center p-4 bg-parchment-900/60 backdrop-blur-sm overflow-y-auto">
+    <div id="documentModeModal" role="dialog" aria-modal="true" aria-labelledby="documentModeTitle" class="fixed inset-0 z-[70] hidden items-center justify-center p-4 bg-parchment-900/60 backdrop-blur-sm overflow-y-auto">
         <div class="bg-parchment-50 border border-parchment-200 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden my-8">
             <div class="px-6 py-4 bg-parchment-100 border-b border-parchment-200">
-                <h2 class="font-serif text-lg font-bold text-parchment-900">Como deseja guardar este documento?</h2>
+                <h2 id="documentModeTitle" class="font-serif text-lg font-bold text-parchment-900">Como deseja guardar este documento?</h2>
                 <p id="documentModeFileName" class="text-xs text-parchment-800/70 mt-1 break-all"></p>
             </div>
             <div class="p-6 space-y-3">
@@ -2430,7 +2430,10 @@ service cloud.firestore {
                             readerRequired: ['rtf', 'odt', 'txt', 'md'].includes(metaExt)
                         };
 
+                        const isNativeEditable = meta.mimeType === 'application/vnd.google-apps.document' || metaExt === 'docx';
                         let extractedText = '';
+                        let extractionWarning = '';
+
                         if (meta.mimeType === 'application/vnd.google-apps.document') {
                             const exportRes = await fetch(
                                 `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/export?mimeType=text/plain`,
@@ -2443,44 +2446,51 @@ service cloud.firestore {
                             }
                             extractedText = await exportRes.text();
                         } else {
-                            const mediaRes = await fetch(
-                                `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
-                                { headers }
-                            );
-                            if (!mediaRes.ok) {
-                                throw new Error(mediaRes.status === 403 || mediaRes.status === 404
-                                    ? 'O arquivo existe, mas seu conteúdo não está acessível para a conta Google conectada. Verifique o compartilhamento.'
-                                    : `Falha ao baixar o documento do Drive (erro ${mediaRes.status}).`);
-                            }
-                            const driveExt = (meta.name || '').split('.').pop().toLowerCase();
-                            if (['docx', 'pdf', 'rtf', 'odt'].includes(driveExt)) {
-                                const blob = await mediaRes.blob();
-                                extractedText = await this._extractTextFromFile(new File([blob], meta.name || `arquivo.${driveExt}`));
-                            } else if (['txt', 'md', 'text'].includes(driveExt) || meta.mimeType?.startsWith('text/')) {
-                                extractedText = await mediaRes.text();
-                            } else {
-                                throw new Error('O documento foi acessado, mas este formato ainda não é compatível com a leitura automática. Use Google Docs, .docx, .pdf, .txt ou .md.');
+                            // Para formatos não nativos, falha na extração não deve impedir
+                            // que o usuário preserve/vincule o original e escolha somente leitura.
+                            try {
+                                const mediaRes = await fetch(
+                                    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
+                                    { headers }
+                                );
+                                if (!mediaRes.ok) {
+                                    throw new Error(mediaRes.status === 403 || mediaRes.status === 404
+                                        ? 'O conteúdo não pôde ser baixado pela conta conectada.'
+                                        : `Falha ao baixar o documento do Drive (erro ${mediaRes.status}).`);
+                                }
+                                const driveExt = metaExt;
+                                if (['docx', 'pdf', 'rtf', 'odt'].includes(driveExt)) {
+                                    const blob = await mediaRes.blob();
+                                    extractedText = await this._extractTextFromFile(new File([blob], meta.name || `arquivo.${driveExt}`));
+                                } else if (['txt', 'md', 'text'].includes(driveExt) || meta.mimeType?.startsWith('text/')) {
+                                    extractedText = await mediaRes.text();
+                                } else {
+                                    throw new Error('Este formato ainda não possui extração automática de texto.');
+                                }
+                            } catch (readError) {
+                                console.warn('Original do Drive acessível, mas não foi possível extrair seu texto:', readError);
+                                extractionWarning = readError.message || 'Não foi possível extrair o texto deste arquivo.';
+                                extractedText = '';
                             }
                         }
 
                         const cleanText = (extractedText || '').trim();
-                        const canKeepWithoutExtractedText = !['docx'].includes(metaExt) && meta.mimeType !== 'application/vnd.google-apps.document';
-                        if (!cleanText && !canKeepWithoutExtractedText) {
+                        if (isNativeEditable && !cleanText) {
                             throw new Error('O arquivo foi acessado, mas não contém texto legível para análise.');
                         }
                         document.getElementById('aiRawSermonInput').value = cleanText;
 
-                        const isNativeEditable = meta.mimeType === 'application/vnd.google-apps.document' || metaExt === 'docx';
                         if (!isNativeEditable) {
-                            // O arquivo já está no Drive: não fazemos novo upload do original.
-                            // Apenas registramos a origem e aguardamos a escolha sobre o DOCX derivado.
+                            // O original já está no Drive. Abrimos a escolha mesmo se a extração
+                            // falhar (ex.: PDF escaneado); nesse caso a opção DOCX fica desabilitada.
                             this.pendingLinkedDriveDocument = {
                                 fileId,
                                 name: meta.name || 'Documento do Google Drive',
                                 mimeType: meta.mimeType || '',
                                 extension: metaExt,
                                 text: cleanText,
-                                autoAnalyze: Boolean(autoAnalyze)
+                                autoAnalyze: Boolean(autoAnalyze),
+                                extractionWarning
                             };
                             this.pendingUploadFile = null;
                             this.pendingUploadText = cleanText;
@@ -2489,6 +2499,9 @@ service cloud.firestore {
                             const editableBtn = document.getElementById('documentModeEditableBtn');
                             editableBtn.disabled = !cleanText;
                             editableBtn.classList.toggle('opacity-40', !cleanText);
+                            if (extractionWarning) {
+                                this.showToast(`O original foi localizado, mas o texto não pôde ser extraído: ${extractionWarning} Você ainda pode mantê-lo somente para leitura.`, 'error');
+                            }
                             const modeModal = document.getElementById('documentModeModal');
                             modeModal.classList.remove('hidden');
                             modeModal.classList.add('flex');
@@ -3694,14 +3707,12 @@ service cloud.firestore {
 
                     if (text) {
                         document.getElementById('aiRawSermonInput').value = text;
-                        const isNewCard = !document.getElementById('sermonId').value;
-                        if (isNewCard) await this.analyzeSermonWithAI(text);
-                        else this.showToast('Texto carregado no Bibliotecário Digital. Clique em "Analisar e Preencher Campos" se quiser atualizar a ficha.');
                     } else {
                         this.showToast('Não foi possível extrair texto (PDF escaneado ou documento complexo). O original será preservado; a conversão editável ficará indisponível.', 'error');
                     }
 
-                    // DOCX já é o formato editável; os demais oferecem a escolha explícita.
+                    // A escolha aparece imediatamente após a leitura. A análise por IA só
+                    // começa depois que o usuário escolhe como deseja manter o documento.
                     if (ext !== 'docx') {
                         document.getElementById('documentModeFileName').textContent = file.name;
                         document.getElementById('documentModeEditableBtn').disabled = !text;
@@ -3709,6 +3720,13 @@ service cloud.firestore {
                         const modal = document.getElementById('documentModeModal');
                         modal.classList.remove('hidden');
                         modal.classList.add('flex');
+                        return;
+                    }
+
+                    if (text) {
+                        const isNewCard = !document.getElementById('sermonId').value;
+                        if (isNewCard) await this.analyzeSermonWithAI(text);
+                        else this.showToast('Texto carregado no Bibliotecário Digital. Clique em "Analisar e Preencher Campos" se quiser atualizar a ficha.');
                     }
                 }
 
@@ -3727,6 +3745,11 @@ service cloud.firestore {
 
                     if (hasComputerFile) {
                         this._renderPendingUploadChip(mode === 'editable' ? '· original + DOCX editável' : '· original preservado');
+                        if (this.pendingUploadText.trim()) {
+                            const isNewCard = !document.getElementById('sermonId').value;
+                            if (isNewCard) await this.analyzeSermonWithAI(this.pendingUploadText);
+                            else this.showToast('Texto carregado no Bibliotecário Digital. Clique em "Analisar e Preencher Campos" se quiser atualizar a ficha.');
+                        }
                     }
                     if (hasDriveFile) {
                         const linked = this.pendingLinkedDriveDocument;
