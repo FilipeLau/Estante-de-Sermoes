@@ -873,24 +873,7 @@ service cloud.firestore {
                     </div>
                 </div>
 
-                <div id="deleteConfirmBox" class="hidden bg-rose-50 border border-rose-200 rounded-xl p-4 flex-col gap-3">
-                    <div class="text-sm text-rose-950">
-                        <strong id="deleteConfirmTitle">Como deseja excluir este sermão?</strong>
-                        <p id="deleteConfirmDescription" class="text-xs text-rose-800 mt-1">Escolha o que fazer com os documentos vinculados no Google Drive.</p>
-                    </div>
-                    <ul id="deleteLinkedFiles" class="text-xs text-rose-900 list-disc pl-5 space-y-1"></ul>
-                    <p id="deleteConfirmNote" class="text-[11px] text-rose-800">Mover os arquivos para a lixeira é reversível pelo Google Drive. A exclusão depende das permissões da sua conta.</p>
-                    <p id="deleteOperationStatus" class="hidden text-xs rounded-lg bg-white/80 border border-rose-200 p-3 whitespace-pre-line" role="status" aria-live="polite"></p>
-                    <div id="deleteInitialActions" class="flex flex-wrap items-center justify-end gap-2">
-                        <button type="button" onclick="app.toggleDeleteConfirm(false)" class="px-3 py-2 rounded-lg text-xs font-medium bg-white border border-rose-200 text-rose-800 hover:bg-rose-100 cursor-pointer">Cancelar</button>
-                        <button type="button" id="confirmDeleteKeepFilesBtn" class="px-3 py-2 rounded-lg text-xs font-medium bg-white border border-rose-300 text-rose-800 hover:bg-rose-100 cursor-pointer">Excluir só da estante</button>
-                        <button type="button" id="confirmDeleteDriveFilesBtn" class="px-3 py-2 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">Excluir também do Drive</button>
-                    </div>
-                    <div id="deleteFailureActions" class="hidden flex-wrap items-center justify-end gap-2">
-                        <button type="button" id="keepSermonAfterDeleteFailureBtn" class="px-3 py-2 rounded-lg text-xs font-medium bg-white border border-rose-300 text-rose-800 hover:bg-rose-100 cursor-pointer">Manter sermão na estante</button>
-                        <button type="button" id="deleteSermonDespiteDriveFailureBtn" class="px-3 py-2 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">Excluir ficha mesmo assim</button>
-                    </div>
-                </div>
+
 
                 <div class="space-y-3">
                     <div>
@@ -954,6 +937,32 @@ service cloud.firestore {
             </div>
         </div>
     </div>
+
+                <div id="deleteConfirmBox" role="dialog" aria-modal="true" aria-labelledby="deleteConfirmTitle" class="fixed inset-0 z-[90] hidden items-center justify-center p-4 bg-parchment-900/70 backdrop-blur-sm overflow-y-auto">
+                    <div class="bg-parchment-50 border border-rose-200 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+                        <div class="px-6 py-4 bg-rose-50 border-b border-rose-200 flex items-start gap-3">
+                            <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                            <div class="min-w-0">
+                    <div class="text-sm text-rose-950">
+                        <strong id="deleteConfirmTitle">Como deseja excluir este sermão?</strong>
+                        <p id="deleteConfirmDescription" class="text-xs text-rose-800 mt-1">Escolha o que fazer com os documentos vinculados no Google Drive.</p>
+                            </div>
+                        </div>
+                        <div class="p-6 flex flex-col gap-3">
+                    <ul id="deleteLinkedFiles" class="text-xs text-rose-900 list-disc pl-5 space-y-1"></ul>
+                    <p id="deleteConfirmNote" class="text-[11px] text-rose-800">Mover os arquivos para a lixeira é reversível pelo Google Drive. A exclusão depende das permissões da sua conta.</p>
+                    <p id="deleteOperationStatus" class="hidden text-xs rounded-lg bg-white/80 border border-rose-200 p-3 whitespace-pre-line" role="status" aria-live="polite"></p>
+                    <div id="deleteInitialActions" class="flex flex-wrap items-center justify-end gap-2">
+                        <button type="button" onclick="app.toggleDeleteConfirm(false)" class="px-3 py-2 rounded-lg text-xs font-medium bg-white border border-rose-200 text-rose-800 hover:bg-rose-100 cursor-pointer">Cancelar</button>
+                        <button type="button" id="confirmDeleteKeepFilesBtn" class="px-3 py-2 rounded-lg text-xs font-medium bg-white border border-rose-300 text-rose-800 hover:bg-rose-100 cursor-pointer">Excluir só da estante</button>
+                        <button type="button" id="confirmDeleteDriveFilesBtn" class="px-3 py-2 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">Excluir também do Drive</button>
+                    </div>
+                    <div id="deleteFailureActions" class="hidden flex-wrap items-center justify-end gap-2">
+                        <button type="button" id="keepSermonAfterDeleteFailureBtn" class="px-3 py-2 rounded-lg text-xs font-medium bg-white border border-rose-300 text-rose-800 hover:bg-rose-100 cursor-pointer">Manter sermão na estante</button>
+                        <button type="button" id="deleteSermonDespiteDriveFailureBtn" class="px-3 py-2 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">Excluir ficha mesmo assim</button>
+                    </div>
+                                    </div>
+</div>
 
     <!-- =====================================================================
          MODAL: OPÇÕES DE ARMAZENAMENTO DO DOCUMENTO
@@ -1174,6 +1183,22 @@ service cloud.firestore {
                     this.onPermissionErrorCallback = onPermissionError;
                 }
 
+                _setSyncStatus(state, detail = '') {
+                    const badge = document.getElementById('syncStatusBadge');
+                    if (!badge) return;
+                    const states = {
+                        syncing: ['bg-amber-100 text-amber-800 border-amber-200', 'fa-rotate fa-spin', 'Sincronizando'],
+                        connected: ['bg-emerald-100 text-emerald-800 border-emerald-200', 'fa-cloud', 'Sincronizado'],
+                        offline: ['bg-rose-100 text-rose-800 border-rose-200', 'fa-cloud-slash', 'Sem conexão'],
+                        error: ['bg-rose-100 text-rose-800 border-rose-200', 'fa-triangle-exclamation', 'Falha na sincronização'],
+                        cached: ['bg-amber-100 text-amber-800 border-amber-200', 'fa-database', 'Dados locais']
+                    };
+                    const item = states[state] || states.syncing;
+                    badge.className = `text-[11px] font-medium px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${item[0]}`;
+                    badge.innerHTML = `<i class="fa-solid ${item[1]} text-[10px]"></i><span>${item[2]}</span>`;
+                    badge.title = detail || item[2];
+                }
+
                 connectCloud(userId) {
                     this.disconnectCloud();
                     this.mode = 'cloud';
@@ -1194,6 +1219,7 @@ service cloud.firestore {
                             });
                             items.sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
                             this.sermonsCache = items;
+                            this._setSyncStatus(snapshot.metadata?.fromCache ? 'cached' : 'connected', snapshot.metadata?.fromCache ? 'Exibindo dados locais; aguardando sincronização.' : 'Dados sincronizados com o Firestore.');
 
                             if (this.onChangeCallback) {
                                 this.onChangeCallback(this.sermonsCache);
@@ -1201,6 +1227,7 @@ service cloud.firestore {
                         },
                         (error) => {
                             console.error('Erro no onSnapshot do Firestore:', error);
+                            this._setSyncStatus(error.code === 'unavailable' ? 'offline' : 'error', error.message || 'Falha ao sincronizar os sermões.');
                             if (error.code === 'permission-denied' && this.onPermissionErrorCallback) {
                                 this.onPermissionErrorCallback();
                             }
@@ -1221,12 +1248,14 @@ service cloud.firestore {
                                 items.push({ id: docSnap.id, ...docSnap.data() });
                             });
                             this.calendarCache = items;
+                            if (snapshot.metadata?.fromCache) this._setSyncStatus('cached', 'Agenda carregada do cache local.');
                             if (this.onChangeCallback) {
                                 this.onChangeCallback(this.sermonsCache);
                             }
                         },
                         (error) => {
                             console.error('Erro no onSnapshot da agenda:', error);
+                            this._setSyncStatus(error.code === 'unavailable' ? 'offline' : 'error', error.message || 'Falha ao sincronizar a agenda.');
                             if (error.code === 'permission-denied' && this.onPermissionErrorCallback) {
                                 this.onPermissionErrorCallback();
                             }
@@ -1800,6 +1829,8 @@ service cloud.firestore {
                     this.pendingLinkedDriveDocument = null;
                     this.pendingDocumentMode = 'read-only';
                     this.pendingOriginalUpdate = null;
+                    this._activeBusyOperations = new Map();
+                    this._busyOperationSequence = 0;
                     this.linkedDriveFileMeta = null;
                     this.driveTokenMemory = {
                         accessToken: null,
@@ -2081,6 +2112,7 @@ service cloud.firestore {
                     const bar = document.getElementById('userProfileBar');
 
                     if (this.state.authMode === 'cloud' && this.state.currentUser) {
+                        this._notifyPendingDocumentRecovery();
                         const user = this.state.currentUser;
                         const fullName = user.displayName || user.email || 'Pregador';
                         const firstName = fullName.split(' ')[0];
@@ -2128,6 +2160,56 @@ service cloud.firestore {
                 /* =============================================================
                    GOOGLE IDENTITY SERVICES (TOKEN EM MEMÓRIA) + DRIVE + PICKER
                 ============================================================= */
+                // Toda chamada externa tem prazo máximo: nenhuma integração pode prender a interface indefinidamente.
+                async _fetchWithTimeout(url, options = {}, timeoutMs = 45000) {
+                    const controller = new AbortController();
+                    const externalSignal = options.signal;
+                    let timedOut = false;
+                    let timerFinished = false;
+                    let timeoutId;
+                    const clearTimer = () => { if (!timerFinished) { timerFinished = true; clearTimeout(timeoutId); } };
+                    const onExternalAbort = () => controller.abort(externalSignal.reason);
+                    if (externalSignal) {
+                        if (externalSignal.aborted) controller.abort(externalSignal.reason);
+                        else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+                    }
+                    timeoutId = setTimeout(() => {
+                        timedOut = true;
+                        controller.abort(new DOMException('Tempo limite excedido', 'TimeoutError'));
+                    }, timeoutMs);
+                    const timeoutError = () => new Error(`O serviço externo não concluiu a operação em ${Math.round(timeoutMs / 1000)} segundos. A espera foi interrompida. Confira o estado do arquivo no Drive antes de repetir a ação.`);
+                    try {
+                        const response = await fetch(url, { ...options, signal: controller.signal });
+                        // O prazo permanece ativo até o corpo ser integralmente lido (json/text/blob etc.).
+                        const bodyMethods = ['json', 'text', 'blob', 'arrayBuffer', 'formData'];
+                        for (const method of bodyMethods) {
+                            const original = response[method]?.bind(response);
+                            if (!original) continue;
+                            response[method] = async (...args) => {
+                                try {
+                                    const result = await original(...args);
+                                    clearTimer();
+                                    return result;
+                                } catch (error) {
+                                    clearTimer();
+                                    if (timedOut) throw timeoutError();
+                                    throw error;
+                                }
+                            };
+                        }
+                        if (!response.body || response.status === 204 || options.method?.toUpperCase() === 'HEAD') clearTimer();
+                        return response;
+                    } catch (error) {
+                        clearTimer();
+                        if (timedOut) throw timeoutError();
+                        if (externalSignal?.aborted) throw new Error('Operação cancelada.');
+                        throw error;
+                    } finally {
+                        externalSignal?.removeEventListener('abort', onExternalAbort);
+                        // Se o consumidor não ler o corpo, o temporizador ainda abortará a requisição.
+                    }
+                }
+
                 async requestDriveAccessToken() {
                     const now = Date.now();
                     if (this.driveTokenMemory.accessToken && now < this.driveTokenMemory.expiresAt - 60000) {
@@ -2141,17 +2223,29 @@ service cloud.firestore {
                     const loginHint = this.state.currentUser?.email || '';
 
                     return new Promise((resolve, reject) => {
+                        let settled = false;
+                        const tokenTimeout = setTimeout(() => {
+                            if (settled) return;
+                            settled = true;
+                            reject(new Error('A autorização do Google não foi concluída. Verifique se a janela de autorização foi bloqueada e tente novamente.'));
+                        }, 45000);
+                        const finish = (fn, value) => {
+                            if (settled) return;
+                            settled = true;
+                            clearTimeout(tokenTimeout);
+                            fn(value);
+                        };
                         const tokenClient = window.google.accounts.oauth2.initTokenClient({
                             client_id: DRIVE_CONFIG.clientId,
                             scope: DRIVE_CONFIG.scope,
                             hint: loginHint,
                             callback: (response) => {
                                 if (response && response.error) {
-                                    reject(new Error(response.error_description || response.error));
+                                    finish(reject, new Error(response.error_description || response.error));
                                     return;
                                 }
                                 if (!response || !response.access_token) {
-                                    reject(new Error('Token do Google Drive não retornado.'));
+                                    finish(reject, new Error('Token do Google Drive não retornado.'));
                                     return;
                                 }
                                 const expiresInSec = Number(response.expires_in || 3600);
@@ -2159,11 +2253,15 @@ service cloud.firestore {
                                     accessToken: response.access_token,
                                     expiresAt: Date.now() + expiresInSec * 1000
                                 };
-                                resolve(response.access_token);
+                                finish(resolve, response.access_token);
                             }
                         });
 
-                        tokenClient.requestAccessToken({ prompt: this.driveTokenMemory.accessToken ? '' : 'consent' });
+                        try {
+                            tokenClient.requestAccessToken({ prompt: this.driveTokenMemory.accessToken ? '' : 'consent' });
+                        } catch (error) {
+                            finish(reject, new Error(`Não foi possível iniciar a autorização do Google: ${error.message || error}`));
+                        }
                     });
                 }
 
@@ -2176,12 +2274,26 @@ service cloud.firestore {
                     }
 
                     await new Promise((resolve, reject) => {
+                        let settled = false;
+                        const timeoutId = setTimeout(() => {
+                            if (settled) return;
+                            settled = true;
+                            reject(new Error('O Google Picker demorou para responder. Tente novamente.'));
+                        }, 20000);
                         window.gapi.load('picker', {
                             callback: () => {
+                                if (settled) return;
+                                settled = true;
+                                clearTimeout(timeoutId);
                                 this.pickerApiLoaded = true;
                                 resolve();
                             },
-                            onerror: () => reject(new Error('Falha ao carregar Google Picker API.'))
+                            onerror: () => {
+                                if (settled) return;
+                                settled = true;
+                                clearTimeout(timeoutId);
+                                reject(new Error('Falha ao carregar Google Picker API.'));
+                            }
                         });
                     });
                 }
@@ -2190,7 +2302,7 @@ service cloud.firestore {
                     if (this.repo.mode === 'cloud' && this.repo.userId) {
                         const savedFolderId = await this.repo.getDriveFolderId();
                         if (savedFolderId) {
-                            const checkRes = await fetch(
+                            const checkRes = await this._fetchWithTimeout(
                                 `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(savedFolderId)}?fields=id,trashed`,
                                 { headers: { Authorization: `Bearer ${accessToken}` } }
                             );
@@ -2206,7 +2318,7 @@ service cloud.firestore {
                     // Sem id salvo (ex.: modo local): procura uma pasta já criada pelo app antes de criar outra
                     try {
                         const q = `name='${DRIVE_CONFIG.folderName}' and mimeType='application/vnd.google-apps.folder' and trashed=false`;
-                        const findRes = await fetch(
+                        const findRes = await this._fetchWithTimeout(
                             `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id)&pageSize=1`,
                             { headers: { Authorization: `Bearer ${accessToken}` } }
                         );
@@ -2220,10 +2332,11 @@ service cloud.firestore {
                             }
                         }
                     } catch (err) {
-                        console.warn('Busca da pasta no Drive falhou; criando uma nova.', err);
+                        console.error('Não foi possível confirmar se a pasta da Estante já existe no Drive:', err);
+                        throw new Error('Não foi possível verificar a pasta da Estante no Google Drive. Para evitar criar pastas duplicadas, a operação foi interrompida. Tente novamente em instantes.');
                     }
 
-                    const createFolderRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+                    const createFolderRes = await this._fetchWithTimeout('https://www.googleapis.com/drive/v3/files?fields=id,name', {
                         method: 'POST',
                         headers: {
                             Authorization: `Bearer ${accessToken}`,
@@ -2260,7 +2373,7 @@ service cloud.firestore {
                         const accessToken = await this.requestDriveAccessToken();
                         const folderId = await this._getOrCreatePreacherFolder(accessToken);
 
-                        const createDocRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name,webViewLink', {
+                        const createDocRes = await this._fetchWithTimeout('https://www.googleapis.com/drive/v3/files?fields=id,name,webViewLink', {
                             method: 'POST',
                             headers: {
                                 Authorization: `Bearer ${accessToken}`,
@@ -2405,6 +2518,10 @@ service cloud.firestore {
                 }
 
                 async fetchTextFromDriveLink(autoAnalyze = true, explicitFileId = null, existingToken = null) {
+                    return this._withBusyOperation('drive-read-link', 'Lendo documento do Google Drive...', () => this._fetchTextFromDriveLinkInternal(autoAnalyze, explicitFileId, existingToken));
+                }
+
+                async _fetchTextFromDriveLinkInternal(autoAnalyze = true, explicitFileId = null, existingToken = null) {
                     const urlVal = document.getElementById('driveUrlInput').value.trim();
                     const fileId = explicitFileId || this._extractDriveFileId(urlVal) || document.getElementById('driveFileIdInput').value.trim();
 
@@ -2424,7 +2541,7 @@ service cloud.firestore {
                     try {
                         const accessToken = existingToken || await this.requestDriveAccessToken();
                         const headers = { Authorization: `Bearer ${accessToken}` };
-                        const metaRes = await fetch(
+                        const metaRes = await this._fetchWithTimeout(
                             `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType`,
                             { headers }
                         );
@@ -2451,7 +2568,7 @@ service cloud.firestore {
                         let extractionWarning = '';
 
                         if (meta.mimeType === 'application/vnd.google-apps.document') {
-                            const exportRes = await fetch(
+                            const exportRes = await this._fetchWithTimeout(
                                 `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/export?mimeType=text/plain`,
                                 { headers }
                             );
@@ -2465,7 +2582,7 @@ service cloud.firestore {
                             // Para formatos não nativos, falha na extração não deve impedir
                             // que o usuário preserve/vincule o original e escolha somente leitura.
                             try {
-                                const mediaRes = await fetch(
+                                const mediaRes = await this._fetchWithTimeout(
                                     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
                                     { headers }
                                 );
@@ -3568,10 +3685,26 @@ service cloud.firestore {
                         this._scriptPromises[src] = new Promise((resolve, reject) => {
                             const el = document.createElement('script');
                             el.src = src;
-                            el.onload = () => resolve();
-                            el.onerror = () => {
+                            let settled = false;
+                            const loadTimeout = setTimeout(() => {
+                                if (settled) return;
+                                settled = true;
+                                el.remove();
                                 delete this._scriptPromises[src];
-                                reject(new Error('Não foi possível carregar o leitor de arquivos. Verifique sua conexão.'));
+                                reject(new Error('O serviço externo demorou para carregar. Verifique sua conexão e tente novamente.'));
+                            }, 20000);
+                            el.onload = () => {
+                                if (settled) return;
+                                settled = true;
+                                clearTimeout(loadTimeout);
+                                resolve();
+                            };
+                            el.onerror = () => {
+                                if (settled) return;
+                                settled = true;
+                                clearTimeout(loadTimeout);
+                                delete this._scriptPromises[src];
+                                reject(new Error('Não foi possível carregar a biblioteca externa. Verifique sua conexão e tente novamente.'));
                             };
                             document.head.appendChild(el);
                         });
@@ -3726,7 +3859,7 @@ service cloud.firestore {
                 async _getPagesMarkdownForDriveFile(fileId, token, fallbackName) {
                     let signature = '';
                     try {
-                        const metaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,modifiedTime,md5Checksum,size`, {
+                        const metaRes = await this._fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,modifiedTime,md5Checksum,size`, {
                             headers: { Authorization: `Bearer ${token}` }
                         });
                         if (metaRes.ok) {
@@ -3750,7 +3883,7 @@ service cloud.firestore {
                         }
                     }
 
-                    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, {
+                    const res = await this._fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, {
                         headers: { Authorization: `Bearer ${token}` }
                     });
                     if (!res.ok) throw new Error(res.status === 403 || res.status === 404
@@ -3868,6 +4001,10 @@ service cloud.firestore {
                 }
 
                 async handleSermonFileSelected(event) {
+                    return this._withBusyOperation('local-file-read', 'Lendo o arquivo selecionado...', () => this._handleSermonFileSelectedInternal(event));
+                }
+
+                async _handleSermonFileSelectedInternal(event) {
                     const file = event.target.files[0];
                     event.target.value = '';
                     if (!file) return;
@@ -4002,7 +4139,7 @@ service cloud.firestore {
                         `--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`, file,
                         `\r\n--${boundary}--`
                     ]);
-                    const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink,mimeType', {
+                    const res = await this._fetchWithTimeout('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink,mimeType', {
                         method: 'POST',
                         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
                         body
@@ -4056,7 +4193,7 @@ service cloud.firestore {
                             result.editableCreatedAt = new Date().toISOString();
                         } catch (conversionError) {
                             console.error('Falha ao gerar DOCX editável:', conversionError);
-                            this.showToast('O original foi enviado, mas não foi possível gerar o DOCX editável. Você poderá usar o original normalmente.', 'error');
+                            this.showToast(`O original foi enviado e está preservado. A cópia DOCX não foi concluída: ${conversionError.message || 'falha na integração'}. A ficha poderá ser salva sem a cópia.`, 'error');
                         }
                     }
                     return result;
@@ -4128,6 +4265,10 @@ service cloud.firestore {
                 }
 
                 async analyzeSermonWithAI(overrideText = null) {
+                    return this._withBusyOperation('ai-catalog', 'A IA está lendo o sermão...', () => this._analyzeSermonWithAIInternal(overrideText));
+                }
+
+                async _analyzeSermonWithAIInternal(overrideText = null) {
                     const rawText = (overrideText !== null ? overrideText : document.getElementById('aiRawSermonInput').value).trim();
                     if (!rawText) {
                         this.showToast('Cole o texto/esboço, leia do Drive ou carregue um arquivo .txt/.md ou documento Pages.', 'error');
@@ -4184,12 +4325,9 @@ service cloud.firestore {
                 }
 
                 // Tela esmaecida com indicador; bloqueia cliques enquanto há processamento
-                _setBusy(message) {
+                _renderBusyOverlay(message) {
                     let overlay = document.getElementById('busyOverlay');
-                    if (!message) {
-                        overlay?.remove();
-                        return;
-                    }
+                    if (!message) { overlay?.remove(); return; }
                     if (!overlay) {
                         overlay = document.createElement('div');
                         overlay.id = 'busyOverlay';
@@ -4198,14 +4336,41 @@ service cloud.firestore {
                         overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.62);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;font-weight:600;text-align:center;padding:24px;backdrop-filter:blur(3px)';
                         overlay.innerHTML = '<div style="width:48px;height:48px;border:4px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:busyOverlaySpin .8s linear infinite"></div><p style="margin:0;font-size:15px;line-height:1.5"></p>';
                         if (!document.getElementById('busyOverlayStyles')) {
-                            const style = document.createElement('style');
-                            style.id = 'busyOverlayStyles';
-                            style.textContent = '@keyframes busyOverlaySpin{to{transform:rotate(360deg)}}';
-                            document.head.appendChild(style);
+                            const style = document.createElement('style'); style.id = 'busyOverlayStyles';
+                            style.textContent = '@keyframes busyOverlaySpin{to{transform:rotate(360deg)}}'; document.head.appendChild(style);
                         }
                         document.body.appendChild(overlay);
                     }
                     overlay.querySelector('p').textContent = message;
+                }
+
+                _setBusy(message) {
+                    this._legacyBusyMessage = message || null;
+                    const active = [...(this._activeBusyOperations?.values() || [])];
+                    this._renderBusyOverlay(this._legacyBusyMessage || active.at(-1)?.message || null);
+                }
+
+                _beginBusyOperation(key, message) {
+                    if (!this._activeBusyOperations) this._activeBusyOperations = new Map();
+                    if (this._activeBusyOperations.has(key) || this._activeBusyOperations.size > 0 || this._legacyBusyMessage) {
+                        this.showToast('Outra operação está em andamento. Aguarde a conclusão antes de iniciar esta ação.', 'error');
+                        return false;
+                    }
+                    this._activeBusyOperations.set(key, { message, startedAt: Date.now() });
+                    this._renderBusyOverlay(message);
+                    return true;
+                }
+
+                _endBusyOperation(key) {
+                    this._activeBusyOperations?.delete(key);
+                    const active = [...(this._activeBusyOperations?.values() || [])];
+                    this._renderBusyOverlay(this._legacyBusyMessage || active.at(-1)?.message || null);
+                }
+
+                async _withBusyOperation(key, message, task) {
+                    if (!this._beginBusyOperation(key, message)) return;
+                    try { return await task(); }
+                    finally { this._endBusyOperation(key); }
                 }
 
                 _prepareTextForCataloging(text) {
@@ -4253,7 +4418,7 @@ service cloud.firestore {
                         }
                     };
 
-                    const res = await fetch(endpoint, {
+                    const res = await this._fetchWithTimeout(endpoint, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(payload),
@@ -4343,6 +4508,11 @@ service cloud.firestore {
                 }
 
                 async handleFormSubmit(event) {
+                    event.preventDefault();
+                    return this._withBusyOperation('sermon-save', 'Salvando o sermão e preparando os documentos...', () => this._handleFormSubmitInternal(event));
+                }
+
+                async _handleFormSubmitInternal(event) {
                     event.preventDefault();
                     const btn = document.getElementById('saveSermonSubmitBtn');
                     btn.disabled = true;
@@ -4437,7 +4607,7 @@ service cloud.firestore {
                                     payload.editableCreatedAt = linked.generatedEditableAt || (linked.generatedEditableAt = new Date().toISOString());
                                 } catch (conversionError) {
                                     console.error('Falha ao gerar DOCX para arquivo já existente no Drive:', conversionError);
-                                    this.showToast('O original do Drive foi mantido, mas não foi possível gerar a cópia DOCX. Você poderá tentar novamente.', 'error');
+                                    this.showToast(`O original do Drive foi mantido. A cópia DOCX não foi concluída: ${conversionError.message || 'falha na integração'}. Você poderá tentar novamente.`, 'error');
                                 }
                             }
                             this.pendingUploadText = '';
@@ -4449,7 +4619,7 @@ service cloud.firestore {
                             // Tenta identificar o formato do arquivo vinculado pelo Drive Picker ou por URL colada.
                             try {
                                 const token = await this.requestDriveAccessToken();
-                                const metaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(payload.driveFileId)}?fields=id,name,mimeType`, {
+                                const metaRes = await this._fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(payload.driveFileId)}?fields=id,name,mimeType`, {
                                     headers: { Authorization: `Bearer ${token}` }
                                 });
                                 if (metaRes.ok) {
@@ -4557,6 +4727,35 @@ service cloud.firestore {
                     modal.classList.add('flex');
                 }
 
+                _notifyPendingDocumentRecovery() {
+                    const uid = this.state.currentUser?.uid || 'local';
+                    if (this._lastRecoveryNoticeUser === uid) return;
+                    this._lastRecoveryNoticeUser = uid;
+                    try {
+                        const key = `estante_doc_recovery_${uid}`;
+                        const pending = JSON.parse(localStorage.getItem(key) || '{}');
+                        const ids = Object.keys(pending || {});
+                        if (ids.length) this.showToast(`Atenção: ${ids.length} atualização(ões) de documento aguardam conferência dos metadados. Verifique os arquivos no Drive antes de repetir essas operações.`, 'error');
+                    } catch (error) { console.warn('Não foi possível verificar operações documentais pendentes:', error); }
+                }
+
+                _storeDocumentRecovery(sermonId, data) {
+                    try {
+                        const key = `estante_doc_recovery_${this.state.currentUser?.uid || 'local'}`;
+                        const current = JSON.parse(localStorage.getItem(key) || '{}');
+                        current[sermonId] = { ...data, recordedAt: new Date().toISOString() };
+                        localStorage.setItem(key, JSON.stringify(current));
+                    } catch (error) { console.warn('Não foi possível guardar o registro local de recuperação:', error); }
+                }
+
+                _clearDocumentRecovery(sermonId) {
+                    try {
+                        const key = `estante_doc_recovery_${this.state.currentUser?.uid || 'local'}`;
+                        const current = JSON.parse(localStorage.getItem(key) || '{}');
+                        delete current[sermonId]; localStorage.setItem(key, JSON.stringify(current));
+                    } catch (error) { console.warn('Não foi possível limpar o registro local de recuperação:', error); }
+                }
+
                 prepareOriginalUpdate(sermonId) {
                     const sermon = this.repo.getById(sermonId);
                     if (!sermon?.driveFileId) return this.showToast('Este sermão não possui um arquivo original para atualizar.', 'error');
@@ -4567,6 +4766,10 @@ service cloud.firestore {
                 }
 
                 async handleOriginalUpdateSelected(event) {
+                    return this._withBusyOperation('original-update', 'Atualizando o documento original...', () => this._handleOriginalUpdateSelectedInternal(event));
+                }
+
+                async _handleOriginalUpdateSelectedInternal(event) {
                     const file = event.target.files[0];
                     event.target.value = '';
                     if (!file || !this.pendingOriginalUpdate) return;
@@ -4587,18 +4790,19 @@ service cloud.firestore {
                         const token = await this.requestDriveAccessToken();
                         const mimeByExt = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', txt: 'text/plain', md: 'text/markdown', rtf: 'application/rtf', odt: 'application/vnd.oasis.opendocument.text', pages: 'application/vnd.apple.pages' };
                         const mime = file.type || mimeByExt[ext] || 'application/octet-stream';
-                        const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(sermon.driveFileId)}?uploadType=media`, {
+                        const res = await this._fetchWithTimeout(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(sermon.driveFileId)}?uploadType=media`, {
                             method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': mime }, body: file
                         });
                         if (!res.ok) {
                             const details = await res.text();
                             throw new Error(`Não foi possível atualizar o arquivo original (${res.status}): ${details.slice(0, 140)}`);
                         }
-                        const renameRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sermon.driveFileId)}`, {
+                        const renameRes = await this._fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sermon.driveFileId)}`, {
                             method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
                             body: JSON.stringify({ name: file.name })
                         });
                         if (!renameRes.ok) console.warn('Conteúdo atualizado, mas o nome do arquivo no Drive não foi alterado.');
+                        this._storeDocumentRecovery(sermonId, { status: 'original-updated-metadata-pending', fileName: file.name, mime, modifiedAt: new Date().toISOString(), hadEditableCopy: Boolean(sermon.editableFileId) });
                         this.pendingOriginalUpdate = { sermonId, sermon, file, text, mime };
                         document.getElementById('documentUpdateChoiceMessage').textContent = sermon.editableFileId
                             ? 'A versão original já foi substituída no Google Drive. Escolha se deseja substituir a cópia DOCX existente ou preservá-la, mesmo que fique divergente do original.'
@@ -4617,6 +4821,10 @@ service cloud.firestore {
                 }
 
                 async finishOriginalUpdate(choice) {
+                    return this._withBusyOperation('finish-original-update', 'Finalizando a atualização documental...', () => this._finishOriginalUpdateInternal(choice));
+                }
+
+                async _finishOriginalUpdateInternal(choice) {
                     const pending = this.pendingOriginalUpdate;
                     if (!pending?.file) return;
                     const { sermonId, sermon, file, text, mime } = pending;
@@ -4637,7 +4845,7 @@ service cloud.firestore {
                             const token = await this.requestDriveAccessToken();
                             const mimeDocx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
                             if (sermon.editableFileId) {
-                                const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(sermon.editableFileId)}?uploadType=media`, {
+                                const res = await this._fetchWithTimeout(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(sermon.editableFileId)}?uploadType=media`, {
                                     method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': mimeDocx }, body: docxFile
                                 });
                                 if (!res.ok) throw new Error(`Não foi possível regenerar a cópia DOCX (${res.status}).`);
@@ -4657,7 +4865,9 @@ service cloud.firestore {
                         }
                     }
                     try {
+                        this._storeDocumentRecovery(sermonId, { status: 'drive-updated-firestore-pending', fileName: file.name, mime, pendingMetadata: updated, hadEditableCopy: Boolean(sermon.editableFileId) });
                         await this.repo.save(updated);
+                        this._clearDocumentRecovery(sermonId);
                         this.pendingOriginalUpdate = null;
                         this.renderAll();
                         this.openDetailModal(sermonId);
@@ -4672,7 +4882,7 @@ service cloud.firestore {
                         }
                     } catch (error) {
                         console.error('Erro ao salvar metadados da atualização documental:', error);
-                        this.showToast(error.message || 'O original foi atualizado, mas não foi possível salvar os metadados na Estante.', 'error');
+                        this.showToast('O arquivo original foi atualizado no Drive, mas a ficha não foi sincronizada. Um registro local de recuperação foi preservado; não repita a atualização antes de conferir o Drive.', 'error');
                     }
                 }
 
@@ -4706,7 +4916,7 @@ service cloud.firestore {
                             content.appendChild(status);
                             return;
                         }
-                        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sermon.driveFileId)}?alt=media`, { headers: { Authorization: `Bearer ${token}` } });
+                        const res = await this._fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sermon.driveFileId)}?alt=media`, { headers: { Authorization: `Bearer ${token}` } });
                         if (!res.ok) throw new Error(res.status === 403 || res.status === 404 ? 'A conta Google conectada não tem permissão para ler este arquivo.' : `Falha ao baixar o original (${res.status}).`);
                         const blob = await res.blob();
                         const file = new File([blob], name, { type: sermon.originalMimeType || blob.type });
@@ -4764,6 +4974,7 @@ service cloud.firestore {
                 }
 
                 closeDetailModal() {
+                    this.toggleDeleteConfirm(false);
                     this.state.activeSermonId = null;
                     const modal = document.getElementById('detailModal');
                     modal.classList.add('hidden');
@@ -4807,6 +5018,10 @@ service cloud.firestore {
                 }
 
                 async deleteSermonRecordAfterDriveFailure(sermonId) {
+                    return this._withBusyOperation('sermon-delete-after-drive-failure', 'Finalizando exclusão da ficha...', () => this._deleteSermonRecordAfterDriveFailureInternal(sermonId));
+                }
+
+                async _deleteSermonRecordAfterDriveFailureInternal(sermonId) {
                     try {
                         this._setBusy('Excluindo a ficha da estante...');
                         await this._deleteSermonRecord(sermonId, 'Ficha excluída. Confira o relatório: alguns arquivos podem continuar no Google Drive.');
@@ -4819,6 +5034,10 @@ service cloud.firestore {
                 }
 
                 async deleteSermon(sermonId, deleteDriveFiles = false) {
+                    return this._withBusyOperation('sermon-delete', 'Excluindo sermão...', () => this._deleteSermonInternal(sermonId, deleteDriveFiles));
+                }
+
+                async _deleteSermonInternal(sermonId, deleteDriveFiles = false) {
                     const sermon = this.repo.getById(sermonId);
                     if (!sermon) return this.showToast('Este sermão não foi encontrado.', 'error');
                     const files = [];
@@ -4833,7 +5052,7 @@ service cloud.firestore {
                             for (const file of files) {
                                 this._setBusy(`Movendo para a lixeira do Google Drive...\n${file.name}`);
                                 try {
-                                    const response = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?fields=id,name,trashed`, {
+                                    const response = await this._fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?fields=id,name,trashed`, {
                                         method: 'PATCH',
                                         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
                                         body: JSON.stringify({ trashed: true })
