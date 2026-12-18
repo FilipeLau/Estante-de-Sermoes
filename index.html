@@ -793,7 +793,7 @@ service cloud.firestore {
                                 <span>Vincular do Drive</span>
                             </button>
                         </div>
-                        <input type="file" id="sermonFileInput" accept=".docx,.pdf,.txt,.md,.rtf,.odt" class="hidden"
+                        <input type="file" id="sermonFileInput" accept=".docx,.pdf,.txt,.md,.rtf,.odt,.pages" class="hidden"
                             onchange="app.handleSermonFileSelected(event)">
                     </div>
                     <div class="relative">
@@ -962,6 +962,15 @@ service cloud.firestore {
                 <div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 leading-relaxed">
                     O arquivo original será preservado no Google Drive em qualquer opção. A cópia editável, quando criada, será um DOCX separado e não modificará o original.
                 </div>
+                <div id="pagesCompatibilityWarning" class="hidden rounded-xl border-2 border-amber-500 bg-amber-100 p-4 text-xs text-amber-950 leading-relaxed shadow-sm" role="note" aria-label="Aviso de compatibilidade do Pages">
+                    <div class="flex items-start gap-2.5">
+                        <i class="fa-solid fa-triangle-exclamation text-amber-700 text-base mt-0.5"></i>
+                        <div>
+                            <strong class="block text-sm mb-1">Atenção: compatibilidade limitada com Apple Pages</strong>
+                            Para continuar, a Estante converterá o conteúdo do arquivo Pages para uma versão de leitura. A apresentação pode ter diferenças em relação ao documento original: fontes, margens, paginação, cabeçalhos, rodapés, imagens, gráficos, comentários e outros elementos de formatação podem não ser reproduzidos integralmente. O texto e a estrutura reconhecidos serão priorizados. O arquivo .pages original permanecerá preservado no Google Drive. Se optar pela cópia editável, ela será um DOCX derivado e independente.
+                        </div>
+                    </div>
+                </div>
                 <button type="button" onclick="app.choosePendingDocumentMode('read-only')" class="w-full text-left rounded-xl border border-parchment-300 bg-white hover:bg-parchment-100 p-4 transition cursor-pointer">
                     <span class="block text-sm font-semibold text-parchment-900"><i class="fa-solid fa-book-open mr-2 text-wood-700"></i>Somente leitura</span>
                     <span class="block text-xs text-parchment-800/70 mt-1">Guarda o original. Para formatos sem visualização adequada no Drive, a Estante abrirá um leitor interno. Não cria DOCX.</span>
@@ -980,7 +989,7 @@ service cloud.firestore {
     <!-- =====================================================================
          LEITOR INTERNO DE DOCUMENTOS
     ====================================================================== -->
-    <input type="file" id="documentUpdateInput" accept=".docx,.pdf,.txt,.md,.rtf,.odt" class="hidden" onchange="app.handleOriginalUpdateSelected(event)">
+    <input type="file" id="documentUpdateInput" accept=".docx,.pdf,.txt,.md,.rtf,.odt,.pages" class="hidden" onchange="app.handleOriginalUpdateSelected(event)">
 
     <div id="documentUpdateChoiceModal" class="fixed inset-0 z-[85] hidden items-center justify-center p-4 bg-parchment-900/60 backdrop-blur-sm">
         <div class="bg-parchment-50 border border-parchment-200 rounded-2xl shadow-2xl w-full max-w-lg p-6 space-y-4">
@@ -2427,7 +2436,7 @@ service cloud.firestore {
                             originalFileName: meta.name || '',
                             originalMimeType: meta.mimeType || '',
                             originalExtension: metaExt,
-                            readerRequired: ['rtf', 'odt', 'txt', 'md'].includes(metaExt)
+                            readerRequired: ['rtf', 'odt', 'txt', 'md', 'pages'].includes(metaExt)
                         };
 
                         const isNativeEditable = meta.mimeType === 'application/vnd.google-apps.document' || metaExt === 'docx';
@@ -2459,7 +2468,7 @@ service cloud.firestore {
                                         : `Falha ao baixar o documento do Drive (erro ${mediaRes.status}).`);
                                 }
                                 const driveExt = metaExt;
-                                if (['docx', 'pdf', 'rtf', 'odt'].includes(driveExt)) {
+                                if (['docx', 'pdf', 'rtf', 'odt', 'pages'].includes(driveExt)) {
                                     const blob = await mediaRes.blob();
                                     extractedText = await this._extractTextFromFile(new File([blob], meta.name || `arquivo.${driveExt}`));
                                 } else if (['txt', 'md', 'text'].includes(driveExt) || meta.mimeType?.startsWith('text/')) {
@@ -2496,6 +2505,7 @@ service cloud.firestore {
                             this.pendingUploadText = cleanText;
                             this.pendingDocumentMode = 'read-only';
                             document.getElementById('documentModeFileName').textContent = `${meta.name || 'Documento'} · já armazenado no Google Drive`;
+                            this._setPagesCompatibilityWarning(metaExt === 'pages');
                             const editableBtn = document.getElementById('documentModeEditableBtn');
                             editableBtn.disabled = !cleanText;
                             editableBtn.classList.toggle('opacity-40', !cleanText);
@@ -3637,11 +3647,130 @@ service cloud.firestore {
                     content.appendChild(pre);
                 }
 
+                async _loadCupertinoFiles() {
+                    // Biblioteca ESM executada no navegador; o original nunca é modificado.
+                    if (!window.__estanteCupertinoFilesPromise) {
+                        window.__estanteCupertinoFilesPromise = import('https://cdn.jsdelivr.net/npm/cupertino-files@0.6.0/+esm');
+                    }
+                    const library = await window.__estanteCupertinoFilesPromise;
+                    if (!library?.PagesDocument?.load) throw new Error('A biblioteca de leitura do Apple Pages não disponibilizou o interpretador esperado.');
+                    return library;
+                }
+
+                async _extractPagesMarkdown(file) {
+                    const library = await this._loadCupertinoFiles();
+                    const bytes = new Uint8Array(await file.arrayBuffer());
+                    let document;
+                    try {
+                        document = library.PagesDocument.load(bytes);
+                    } catch (error) {
+                        const message = error?.message || 'Formato Pages não reconhecido.';
+                        throw new Error(/password|encrypted/i.test(message)
+                            ? 'Este arquivo Pages está protegido por senha e não pode ser lido pela Estante.'
+                            : `Não foi possível interpretar este arquivo Pages. Ele pode usar um formato antigo ou conter estruturas ainda não suportadas. Detalhe: ${message}`);
+                    }
+                    const markdown = document.toMarkdown();
+                    if (typeof markdown !== 'string' || !markdown.trim()) {
+                        throw new Error('O arquivo Pages foi aberto, mas não foi encontrado conteúdo textual compatível para leitura.');
+                    }
+                    return markdown;
+                }
+
+                async _openPagesCacheDb() {
+                    if (!('indexedDB' in window)) throw new Error('Armazenamento local indisponível.');
+                    if (!window.__estantePagesCacheDbPromise) {
+                        window.__estantePagesCacheDbPromise = new Promise((resolve, reject) => {
+                            const request = indexedDB.open('estante_homiletica_pages_cache', 1);
+                            request.onupgradeneeded = () => {
+                                const db = request.result;
+                                if (!db.objectStoreNames.contains('markdown')) db.createObjectStore('markdown', { keyPath: 'fileId' });
+                            };
+                            request.onsuccess = () => resolve(request.result);
+                            request.onerror = () => reject(request.error || new Error('Não foi possível abrir o cache local.'));
+                        });
+                    }
+                    return window.__estantePagesCacheDbPromise;
+                }
+
+                async _getCachedPagesMarkdown(fileId) {
+                    const db = await this._openPagesCacheDb();
+                    return new Promise((resolve, reject) => {
+                        const tx = db.transaction('markdown', 'readonly');
+                        const request = tx.objectStore('markdown').get(fileId);
+                        request.onsuccess = () => resolve(request.result || null);
+                        request.onerror = () => reject(request.error || new Error('Falha ao consultar o cache Pages.'));
+                    });
+                }
+
+                async _saveCachedPagesMarkdown(fileId, signature, markdown) {
+                    const db = await this._openPagesCacheDb();
+                    return new Promise((resolve, reject) => {
+                        const tx = db.transaction('markdown', 'readwrite');
+                        tx.objectStore('markdown').put({
+                            fileId, signature, markdown, parserVersion: 1,
+                            cachedAt: new Date().toISOString()
+                        });
+                        tx.oncomplete = () => resolve(true);
+                        tx.onerror = () => reject(tx.error || new Error('Falha ao salvar o cache Pages.'));
+                        tx.onabort = () => reject(tx.error || new Error('O cache Pages foi cancelado.'));
+                    });
+                }
+
+                async _getPagesMarkdownForDriveFile(fileId, token, fallbackName) {
+                    let signature = '';
+                    try {
+                        const metaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,modifiedTime,md5Checksum,size`, {
+                            headers: { Authorization: `Bearer ${token}` }
+                        });
+                        if (metaRes.ok) {
+                            const meta = await metaRes.json();
+                            signature = [meta.modifiedTime || '', meta.md5Checksum || '', meta.size || ''].join('|');
+                        } else {
+                            console.warn('Não foi possível verificar a versão do Pages no Drive; a leitura será feita sem reutilizar o cache.', metaRes.status);
+                        }
+                    } catch (metadataError) {
+                        console.warn('Falha ao consultar a versão do Pages no Drive:', metadataError);
+                    }
+
+                    if (signature) {
+                        try {
+                            const cached = await this._getCachedPagesMarkdown(fileId);
+                            if (cached?.markdown && cached.signature === signature && cached.parserVersion === 1) {
+                                return { markdown: cached.markdown, fromCache: true };
+                            }
+                        } catch (cacheReadError) {
+                            console.warn('Cache Pages indisponível; será feita nova interpretação:', cacheReadError);
+                        }
+                    }
+
+                    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, {
+                        headers: { Authorization: `Bearer ${token}` }
+                    });
+                    if (!res.ok) throw new Error(res.status === 403 || res.status === 404
+                        ? 'A conta Google conectada não tem permissão para ler este arquivo.'
+                        : `Falha ao baixar o original (${res.status}).`);
+                    const blob = await res.blob();
+                    const file = new File([blob], fallbackName || 'documento.pages', { type: 'application/vnd.apple.pages' });
+                    const markdown = await this._extractPagesMarkdown(file);
+                    if (signature) {
+                        try { await this._saveCachedPagesMarkdown(fileId, signature, markdown); }
+                        catch (cacheWriteError) { console.warn('Não foi possível guardar a leitura Pages em cache:', cacheWriteError); }
+                    }
+                    return { markdown, fromCache: false };
+                }
+
+                _setPagesCompatibilityWarning(show) {
+                    const warning = document.getElementById('pagesCompatibilityWarning');
+                    if (warning) warning.classList.toggle('hidden', !show);
+                }
+
                 async _extractTextFromFile(file) {
                     const ext = (file.name.split('.').pop() || '').toLowerCase();
                     const MAX_CHARS = 60000;
 
                     if (ext === 'txt' || ext === 'md') return (await file.text()).slice(0, MAX_CHARS);
+
+                    if (ext === 'pages') return (await this._extractPagesMarkdown(file)).slice(0, MAX_CHARS);
 
                     if (ext === 'rtf') {
                         const raw = await file.text();
@@ -3736,14 +3865,12 @@ service cloud.firestore {
                     event.target.value = '';
                     if (!file) return;
                     const ext = (file.name.split('.').pop() || '').toLowerCase();
-                    if (['doc', 'pages'].includes(ext)) {
-                        this.showToast(ext === 'pages'
-                            ? 'Arquivos do Pages precisam ser exportados pelo próprio Pages para PDF ou DOCX antes do envio.'
-                            : 'Arquivos .doc antigos precisam ser salvos como .docx ou .pdf antes do envio.', 'error');
+                    if (ext === 'doc') {
+                        this.showToast('Arquivos .doc antigos precisam ser salvos como .docx ou .pdf antes do envio.', 'error');
                         return;
                     }
-                    if (!['docx', 'pdf', 'txt', 'md', 'rtf', 'odt'].includes(ext)) {
-                        this.showToast('Formato não suportado. Use .docx, .pdf, .txt, .md, .rtf ou .odt.', 'error');
+                    if (!['docx', 'pdf', 'txt', 'md', 'rtf', 'odt', 'pages'].includes(ext)) {
+                        this.showToast('Formato não suportado. Use .docx, .pdf, .txt, .md, .rtf, .odt ou .pages.', 'error');
                         return;
                     }
                     if (file.size > 25 * 1024 * 1024) {
@@ -3769,7 +3896,7 @@ service cloud.firestore {
                     this._renderPendingUploadChip();
 
                     const titleField = document.getElementById('titleInput');
-                    if (!titleField.value.trim()) titleField.value = file.name.replace(/\.(docx|pdf|txt|md|rtf|odt)$/i, '');
+                    if (!titleField.value.trim()) titleField.value = file.name.replace(/\.(docx|pdf|txt|md|rtf|odt|pages)$/i, '');
 
                     if (text) {
                         document.getElementById('aiRawSermonInput').value = text;
@@ -3781,6 +3908,7 @@ service cloud.firestore {
                     // começa depois que o usuário escolhe como deseja manter o documento.
                     if (ext !== 'docx') {
                         document.getElementById('documentModeFileName').textContent = file.name;
+                        this._setPagesCompatibilityWarning(ext === 'pages');
                         document.getElementById('documentModeEditableBtn').disabled = !text;
                         document.getElementById('documentModeEditableBtn').classList.toggle('opacity-40', !text);
                         const modal = document.getElementById('documentModeModal');
@@ -3808,6 +3936,7 @@ service cloud.firestore {
                     const modal = document.getElementById('documentModeModal');
                     modal.classList.add('hidden');
                     modal.classList.remove('flex');
+                    this._setPagesCompatibilityWarning(false);
 
                     if (hasComputerFile) {
                         this._renderPendingUploadChip(mode === 'editable' ? '· original + DOCX editável' : '· original preservado');
@@ -3834,6 +3963,7 @@ service cloud.firestore {
                     const modal = document.getElementById('documentModeModal');
                     modal.classList.add('hidden');
                     modal.classList.remove('flex');
+                    this._setPagesCompatibilityWarning(false);
                     if (this.pendingLinkedDriveDocument) {
                         // Cancelar a escolha para um arquivo já existente equivale a manter somente o original.
                         const linked = this.pendingLinkedDriveDocument;
@@ -3852,7 +3982,8 @@ service cloud.firestore {
                         pdf: 'application/pdf',
                         docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
                         txt: 'text/plain', md: 'text/markdown', rtf: 'application/rtf',
-                        odt: 'application/vnd.oasis.opendocument.text'
+                        odt: 'application/vnd.oasis.opendocument.text',
+                        pages: 'application/vnd.apple.pages'
                     };
                     const mime = file.type || mimeByExt[ext] || 'application/octet-stream';
                     const boundary = 'estante_' + Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -3902,7 +4033,7 @@ service cloud.firestore {
                         originalFileName: original.name,
                         originalMimeType: original.mimeType,
                         originalExtension: (file.name.split('.').pop() || '').toLowerCase(),
-                        readerRequired: ['rtf', 'odt', 'txt', 'md'].includes((file.name.split('.').pop() || '').toLowerCase()),
+                        readerRequired: ['rtf', 'odt', 'txt', 'md', 'pages'].includes((file.name.split('.').pop() || '').toLowerCase()),
                         editableFileId: '', editableDriveUrl: '', editableFileName: '',
                         editableStale: false, editableCreatedAt: ''
                     };
@@ -3927,6 +4058,7 @@ service cloud.firestore {
                     this.pendingLinkedDriveDocument = null;
                     const choiceModal = document.getElementById('documentModeModal');
                     choiceModal?.classList.add('hidden'); choiceModal?.classList.remove('flex');
+                    this._setPagesCompatibilityWarning(false);
                     const modal = document.getElementById('formModal');
                     modal.classList.add('hidden');
                     modal.classList.remove('flex');
@@ -3989,7 +4121,7 @@ service cloud.firestore {
                 async analyzeSermonWithAI(overrideText = null) {
                     const rawText = (overrideText !== null ? overrideText : document.getElementById('aiRawSermonInput').value).trim();
                     if (!rawText) {
-                        this.showToast('Cole o texto/esboço, leia do Drive ou carregue um arquivo .txt/.md.', 'error');
+                        this.showToast('Cole o texto/esboço, leia do Drive ou carregue um arquivo .txt/.md ou documento Pages.', 'error');
                         return;
                     }
 
@@ -4270,7 +4402,7 @@ service cloud.firestore {
                             payload.originalFileName = linked.name || '';
                             payload.originalMimeType = linked.mimeType || '';
                             payload.originalExtension = linked.extension || '';
-                            payload.readerRequired = ['rtf', 'odt', 'txt', 'md'].includes(linked.extension);
+                            payload.readerRequired = ['rtf', 'odt', 'txt', 'md', 'pages'].includes(linked.extension);
                             payload.editableFileId = sameOriginal ? (previousSermon.editableFileId || '') : '';
                             payload.editableDriveUrl = sameOriginal ? (previousSermon.editableDriveUrl || '') : '';
                             payload.editableFileName = sameOriginal ? (previousSermon.editableFileName || '') : '';
@@ -4317,7 +4449,7 @@ service cloud.firestore {
                                     payload.originalFileName = meta.name || '';
                                     payload.originalMimeType = meta.mimeType || '';
                                     payload.originalExtension = ext;
-                                    payload.readerRequired = ['rtf', 'odt', 'txt', 'md'].includes(ext);
+                                    payload.readerRequired = ['rtf', 'odt', 'txt', 'md', 'pages'].includes(ext);
                                 }
                             } catch (metaError) {
                                 console.warn('Não foi possível identificar os metadados do arquivo vinculado:', metaError);
@@ -4377,7 +4509,7 @@ service cloud.firestore {
 
                     const driveContainer = document.getElementById('detailDriveContainer');
                     if (sermon.driveUrl) {
-                        const needsReader = Boolean(sermon.readerRequired) || ['rtf', 'odt', 'txt', 'md'].includes((sermon.originalExtension || '').toLowerCase());
+                        const needsReader = Boolean(sermon.readerRequired) || ['rtf', 'odt', 'txt', 'md', 'pages'].includes((sermon.originalExtension || '').toLowerCase());
                         const hasEditable = Boolean(sermon.editableFileId && sermon.editableDriveUrl);
                         driveContainer.innerHTML = `
                             <div class="flex flex-wrap items-center gap-2">
@@ -4429,7 +4561,7 @@ service cloud.firestore {
                     const { sermonId, sermon } = this.pendingOriginalUpdate;
                     const ext = (file.name.split('.').pop() || '').toLowerCase();
                     const oldExt = (sermon.originalExtension || (sermon.originalFileName || '').split('.').pop() || '').toLowerCase();
-                    if (!['docx', 'pdf', 'txt', 'md', 'rtf', 'odt'].includes(ext)) return this.showToast('Formato não suportado para atualização.', 'error');
+                    if (!['docx', 'pdf', 'txt', 'md', 'rtf', 'odt', 'pages'].includes(ext)) return this.showToast('Formato não suportado para atualização.', 'error');
                     if (ext !== oldExt) return this.showToast(`Para preservar o vínculo do Drive, envie um arquivo com a mesma extensão do original (.${oldExt}).`, 'error');
                     if (file.size > 25 * 1024 * 1024) return this.showToast('Arquivo muito grande (limite de 25 MB).', 'error');
 
@@ -4441,7 +4573,7 @@ service cloud.firestore {
 
                     try {
                         const token = await this.requestDriveAccessToken();
-                        const mimeByExt = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', txt: 'text/plain', md: 'text/markdown', rtf: 'application/rtf', odt: 'application/vnd.oasis.opendocument.text' };
+                        const mimeByExt = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', txt: 'text/plain', md: 'text/markdown', rtf: 'application/rtf', odt: 'application/vnd.oasis.opendocument.text', pages: 'application/vnd.apple.pages' };
                         const mime = file.type || mimeByExt[ext] || 'application/octet-stream';
                         const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(sermon.driveFileId)}?uploadType=media`, {
                             method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': mime }, body: file
@@ -4483,7 +4615,7 @@ service cloud.firestore {
                         originalFileName: file.name,
                         originalMimeType: mime,
                         originalExtension: (file.name.split('.').pop() || '').toLowerCase(),
-                        readerRequired: ['rtf', 'odt', 'txt', 'md'].includes((file.name.split('.').pop() || '').toLowerCase()),
+                        readerRequired: ['rtf', 'odt', 'txt', 'md', 'pages'].includes((file.name.split('.').pop() || '').toLowerCase()),
                         editableStale: Boolean(sermon.editableFileId && choice !== 'regenerate')
                     };
                     let conversionError = null;
@@ -4549,12 +4681,23 @@ service cloud.firestore {
                     modal.classList.remove('hidden'); modal.classList.add('flex');
                     try {
                         const token = await this.requestDriveAccessToken();
+                        const name = sermon.originalFileName || sermon.title || 'documento';
+                        const ext = (name.split('.').pop() || '').toLowerCase();
+                        if (ext === 'pages') {
+                            const result = await this._getPagesMarkdownForDriveFile(sermon.driveFileId, token, name);
+                            await this._renderMarkdownInReader(new File([result.markdown], `${name}.md`, { type: 'text/markdown' }));
+                            const status = document.createElement('p');
+                            status.className = 'max-w-3xl mx-auto mt-4 text-xs text-parchment-600';
+                            status.textContent = result.fromCache
+                                ? 'Leitura recuperada do cache local. O arquivo original foi verificado no Google Drive.'
+                                : 'Leitura preparada e armazenada em cache neste navegador.';
+                            content.appendChild(status);
+                            return;
+                        }
                         const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sermon.driveFileId)}?alt=media`, { headers: { Authorization: `Bearer ${token}` } });
                         if (!res.ok) throw new Error(res.status === 403 || res.status === 404 ? 'A conta Google conectada não tem permissão para ler este arquivo.' : `Falha ao baixar o original (${res.status}).`);
                         const blob = await res.blob();
-                        const name = sermon.originalFileName || sermon.title || 'documento';
                         const file = new File([blob], name, { type: sermon.originalMimeType || blob.type });
-                        const ext = (name.split('.').pop() || '').toLowerCase();
                         if (ext === 'pdf') {
                             await this._renderPdfInReader(file);
                         } else if (ext === 'md') {
