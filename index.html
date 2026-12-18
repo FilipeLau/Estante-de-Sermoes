@@ -793,7 +793,7 @@ service cloud.firestore {
                                 <span>Vincular do Drive</span>
                             </button>
                         </div>
-                        <input type="file" id="sermonFileInput" accept=".docx,.pdf,.txt,.md" class="hidden"
+                        <input type="file" id="sermonFileInput" accept=".docx,.pdf,.txt,.md,.rtf,.odt" class="hidden"
                             onchange="app.handleSermonFileSelected(event)">
                     </div>
                     <div class="relative">
@@ -946,6 +946,64 @@ service cloud.firestore {
                     <div id="preachingHistoryList" class="space-y-2.5"></div>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         MODAL: OPÇÕES DE ARMAZENAMENTO DO DOCUMENTO
+    ====================================================================== -->
+    <div id="documentModeModal" class="fixed inset-0 z-[70] hidden items-center justify-center p-4 bg-parchment-900/60 backdrop-blur-sm overflow-y-auto">
+        <div class="bg-parchment-50 border border-parchment-200 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden my-8">
+            <div class="px-6 py-4 bg-parchment-100 border-b border-parchment-200">
+                <h2 class="font-serif text-lg font-bold text-parchment-900">Como deseja guardar este documento?</h2>
+                <p id="documentModeFileName" class="text-xs text-parchment-800/70 mt-1 break-all"></p>
+            </div>
+            <div class="p-6 space-y-3">
+                <div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 leading-relaxed">
+                    O arquivo original será preservado no Google Drive em qualquer opção. A cópia editável, quando criada, será um DOCX separado e não modificará o original.
+                </div>
+                <button type="button" onclick="app.choosePendingDocumentMode('read-only')" class="w-full text-left rounded-xl border border-parchment-300 bg-white hover:bg-parchment-100 p-4 transition cursor-pointer">
+                    <span class="block text-sm font-semibold text-parchment-900"><i class="fa-solid fa-book-open mr-2 text-wood-700"></i>Somente leitura</span>
+                    <span class="block text-xs text-parchment-800/70 mt-1">Guarda o original. Para formatos sem visualização adequada no Drive, a Estante abrirá um leitor interno. Não cria DOCX.</span>
+                </button>
+                <button type="button" id="documentModeEditableBtn" onclick="app.choosePendingDocumentMode('editable')" class="w-full text-left rounded-xl border border-indigo-300 bg-indigo-50/60 hover:bg-indigo-100 p-4 transition cursor-pointer">
+                    <span class="block text-sm font-semibold text-indigo-950"><i class="fa-solid fa-file-word mr-2 text-indigo-700"></i>Leitura e edição</span>
+                    <span class="block text-xs text-indigo-900/75 mt-1">Guarda o original e também gera uma cópia editável em DOCX. A conversão pode alterar formatação; edições no DOCX não atualizam o original.</span>
+                </button>
+                <div class="flex justify-end pt-1">
+                    <button type="button" onclick="app.cancelPendingDocumentChoice()" class="px-4 py-2 rounded-lg text-xs font-semibold text-parchment-800 hover:bg-parchment-200 cursor-pointer">Manter original / cancelar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         LEITOR INTERNO DE DOCUMENTOS
+    ====================================================================== -->
+    <input type="file" id="documentUpdateInput" accept=".docx,.pdf,.txt,.md,.rtf,.odt" class="hidden" onchange="app.handleOriginalUpdateSelected(event)">
+
+    <div id="documentUpdateChoiceModal" class="fixed inset-0 z-[85] hidden items-center justify-center p-4 bg-parchment-900/60 backdrop-blur-sm">
+        <div class="bg-parchment-50 border border-parchment-200 rounded-2xl shadow-2xl w-full max-w-lg p-6 space-y-4">
+            <h2 class="font-serif text-lg font-bold text-parchment-900">O original foi atualizado</h2>
+            <p id="documentUpdateChoiceMessage" class="text-xs text-parchment-800/75 leading-relaxed"></p>
+            <button type="button" id="regenerateEditableBtn" onclick="app.finishOriginalUpdate('regenerate')" class="w-full text-left rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 p-4 cursor-pointer">
+                <strong class="block text-sm text-indigo-950"><i class="fa-solid fa-arrows-rotate mr-2"></i>Gerar novamente a cópia DOCX</strong>
+                <span class="block text-xs text-indigo-900/75 mt-1">Substitui o conteúdo da cópia editável existente. As alterações feitas nela serão perdidas.</span>
+            </button>
+            <button type="button" onclick="app.finishOriginalUpdate('keep')" class="w-full text-left rounded-xl border border-parchment-300 bg-white hover:bg-parchment-100 p-4 cursor-pointer">
+                <strong class="block text-sm text-parchment-900"><i class="fa-solid fa-lock mr-2"></i>Manter a cópia editável atual</strong>
+                <span class="block text-xs text-parchment-800/70 mt-1">Preserva as alterações já feitas no DOCX, mas ele ficará marcado como possivelmente desatualizado.</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="sermonReaderModal" class="fixed inset-0 z-[80] hidden items-center justify-center p-3 sm:p-6 bg-parchment-900/70 backdrop-blur-sm">
+        <div class="bg-parchment-50 border border-parchment-200 rounded-2xl shadow-2xl w-full max-w-5xl h-[92vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-3 bg-parchment-100 border-b border-parchment-200 flex items-center justify-between gap-3">
+                <div class="min-w-0"><h2 class="font-serif font-bold text-parchment-900">Leitor da Estante</h2><p id="sermonReaderFileName" class="text-[11px] text-parchment-800/65 truncate"></p></div>
+                <button type="button" onclick="app.closeDocumentReader()" class="w-9 h-9 rounded-lg hover:bg-parchment-200 text-parchment-800 flex items-center justify-center cursor-pointer" aria-label="Fechar leitor"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="sermonReaderContent" class="flex-1 overflow-auto p-4 sm:p-8 bg-white"><div class="text-sm text-parchment-700">Preparando documento...</div></div>
         </div>
     </div>
 
@@ -1673,6 +1731,15 @@ service cloud.firestore {
                                 driveUrl: clean.driveUrl || '',
                                 driveFileId: clean.driveFileId || '',
                                 driveFolderId: clean.driveFolderId || '',
+                                originalFileName: clean.originalFileName || '',
+                                originalMimeType: clean.originalMimeType || '',
+                                originalExtension: clean.originalExtension || '',
+                                readerRequired: Boolean(clean.readerRequired),
+                                editableFileId: clean.editableFileId || '',
+                                editableDriveUrl: clean.editableDriveUrl || '',
+                                editableFileName: clean.editableFileName || '',
+                                editableStale: Boolean(clean.editableStale),
+                                editableCreatedAt: clean.editableCreatedAt || '',
                                 summary: clean.summary || '',
                                 preachingHistory: Array.isArray(clean.preachingHistory) ? clean.preachingHistory : [],
                                 createdAt: clean.createdAt || now,
@@ -1713,6 +1780,11 @@ service cloud.firestore {
                     };
 
                     this.pendingUploadFile = null;
+                    this.pendingUploadText = '';
+                    this.pendingLinkedDriveDocument = null;
+                    this.pendingDocumentMode = 'read-only';
+                    this.pendingOriginalUpdate = null;
+                    this.linkedDriveFileMeta = null;
                     this.driveTokenMemory = {
                         accessToken: null,
                         expiresAt: 0
@@ -2310,6 +2382,7 @@ service cloud.firestore {
 
                 handleDriveUrlManualInput() {
                     const url = document.getElementById('driveUrlInput').value.trim();
+                    this.linkedDriveFileMeta = null;
                     const extractedId = this._extractDriveFileId(url);
                     // Evita reutilizar o ID de um documento anterior quando o link é trocado.
                     document.getElementById('driveFileIdInput').value = extractedId || '';
@@ -2349,6 +2422,13 @@ service cloud.firestore {
                             throw new Error(`O Google Drive não conseguiu localizar o documento (erro ${metaRes.status}).`);
                         }
                         const meta = await metaRes.json();
+                        const metaExt = (meta.name || '').split('.').pop().toLowerCase();
+                        this.linkedDriveFileMeta = {
+                            originalFileName: meta.name || '',
+                            originalMimeType: meta.mimeType || '',
+                            originalExtension: metaExt,
+                            readerRequired: ['rtf', 'odt', 'txt', 'md'].includes(metaExt)
+                        };
 
                         let extractedText = '';
                         if (meta.mimeType === 'application/vnd.google-apps.document') {
@@ -2373,7 +2453,7 @@ service cloud.firestore {
                                     : `Falha ao baixar o documento do Drive (erro ${mediaRes.status}).`);
                             }
                             const driveExt = (meta.name || '').split('.').pop().toLowerCase();
-                            if (driveExt === 'docx' || driveExt === 'pdf') {
+                            if (['docx', 'pdf', 'rtf', 'odt'].includes(driveExt)) {
                                 const blob = await mediaRes.blob();
                                 extractedText = await this._extractTextFromFile(new File([blob], meta.name || `arquivo.${driveExt}`));
                             } else if (['txt', 'md', 'text'].includes(driveExt) || meta.mimeType?.startsWith('text/')) {
@@ -2383,17 +2463,42 @@ service cloud.firestore {
                             }
                         }
 
-                        if (!extractedText || !extractedText.trim()) {
+                        const cleanText = (extractedText || '').trim();
+                        const canKeepWithoutExtractedText = !['docx'].includes(metaExt) && meta.mimeType !== 'application/vnd.google-apps.document';
+                        if (!cleanText && !canKeepWithoutExtractedText) {
                             throw new Error('O arquivo foi acessado, mas não contém texto legível para análise.');
                         }
-
-                        const cleanText = extractedText.trim();
                         document.getElementById('aiRawSermonInput').value = cleanText;
 
-                        if (autoAnalyze) {
-                            await this.analyzeSermonWithAI(cleanText);
+                        const isNativeEditable = meta.mimeType === 'application/vnd.google-apps.document' || metaExt === 'docx';
+                        if (!isNativeEditable) {
+                            // O arquivo já está no Drive: não fazemos novo upload do original.
+                            // Apenas registramos a origem e aguardamos a escolha sobre o DOCX derivado.
+                            this.pendingLinkedDriveDocument = {
+                                fileId,
+                                name: meta.name || 'Documento do Google Drive',
+                                mimeType: meta.mimeType || '',
+                                extension: metaExt,
+                                text: cleanText,
+                                autoAnalyze: Boolean(autoAnalyze)
+                            };
+                            this.pendingUploadFile = null;
+                            this.pendingUploadText = cleanText;
+                            this.pendingDocumentMode = 'read-only';
+                            document.getElementById('documentModeFileName').textContent = `${meta.name || 'Documento'} · já armazenado no Google Drive`;
+                            const editableBtn = document.getElementById('documentModeEditableBtn');
+                            editableBtn.disabled = !cleanText;
+                            editableBtn.classList.toggle('opacity-40', !cleanText);
+                            const modeModal = document.getElementById('documentModeModal');
+                            modeModal.classList.remove('hidden');
+                            modeModal.classList.add('flex');
                         } else {
-                            this.showToast(`Texto de "${meta.name}" carregado no Bibliotecário Digital!`);
+                            this.pendingLinkedDriveDocument = null;
+                            if (autoAnalyze) {
+                                await this.analyzeSermonWithAI(cleanText);
+                            } else {
+                                this.showToast(`Texto de "${meta.name}" carregado no Bibliotecário Digital!`);
+                            }
                         }
                     } catch (error) {
                         console.error('Erro ao ler texto do Drive:', error);
@@ -3389,6 +3494,8 @@ service cloud.firestore {
 
                     form.reset();
                     this.clearPendingUpload();
+                    this.pendingLinkedDriveDocument = null;
+                    this.linkedDriveFileMeta = null;
                     document.getElementById('sermonId').value = '';
                     document.getElementById('driveFileIdInput').value = '';
                     document.getElementById('driveFolderIdInput').value = '';
@@ -3423,7 +3530,7 @@ service cloud.firestore {
                 }
 
                 /* =============================================================
-                   UPLOAD DE ARQUIVO DO COMPUTADOR (.docx / .pdf / .txt / .md)
+                   UPLOAD DE ARQUIVO DO COMPUTADOR (.docx / .pdf / .txt / .md / .rtf / .odt)
                 ============================================================= */
                 _loadExternalScript(src) {
                     this._scriptPromises = this._scriptPromises || {};
@@ -3446,8 +3553,31 @@ service cloud.firestore {
                     const ext = (file.name.split('.').pop() || '').toLowerCase();
                     const MAX_CHARS = 60000;
 
-                    if (ext === 'txt' || ext === 'md') {
-                        return (await file.text()).slice(0, MAX_CHARS);
+                    if (ext === 'txt' || ext === 'md') return (await file.text()).slice(0, MAX_CHARS);
+
+                    if (ext === 'rtf') {
+                        const raw = await file.text();
+                        return raw
+                            .replace(/\\'[0-9a-fA-F]{2}/g, m => String.fromCharCode(parseInt(m.slice(2), 16)))
+                            .replace(/\\par[d]?\b ?/g, '\n')
+                            .replace(/\\tab\b ?/g, '\t')
+                            .replace(/\\'[0-9a-fA-F]{2}/g, '')
+                            .replace(/\\u(-?\d+)\??/g, (_, n) => String.fromCharCode((Number(n) + 65536) % 65536))
+                            .replace(/\\[a-zA-Z]+-?\d* ?/g, '')
+                            .replace(/[{}]/g, '')
+                            .replace(/\r/g, '')
+                            .slice(0, MAX_CHARS);
+                    }
+
+                    if (ext === 'odt') {
+                        await this._loadExternalScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+                        const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+                        const contentFile = zip.file('content.xml');
+                        if (!contentFile) throw new Error('O arquivo ODT não contém content.xml legível.');
+                        const xml = await contentFile.async('text');
+                        const doc = new DOMParser().parseFromString(xml, 'application/xml');
+                        const paragraphs = [...doc.getElementsByTagName('*')].filter(el => ['p', 'h'].includes((el.localName || '').toLowerCase()));
+                        return paragraphs.map(el => el.textContent || '').join('\n\n').slice(0, MAX_CHARS);
                     }
 
                     if (ext === 'docx') {
@@ -3470,7 +3600,7 @@ service cloud.firestore {
                         return out.replace(/[ \t]+\n/g, '\n').trim().slice(0, MAX_CHARS);
                     }
 
-                    throw new Error('Formato não suportado. Use .docx, .pdf, .txt ou .md.');
+                    throw new Error('Formato não suportado. Use .docx, .pdf, .txt, .md, .rtf ou .odt.');
                 }
 
                 startUploadFromChoice() {
@@ -3513,6 +3643,8 @@ service cloud.firestore {
 
                 clearPendingUpload() {
                     this.pendingUploadFile = null;
+                    this.pendingUploadText = '';
+                    this.pendingDocumentMode = 'read-only';
                     const chip = document.getElementById('pendingUploadChip');
                     if (chip) {
                         chip.classList.add('hidden');
@@ -3524,14 +3656,15 @@ service cloud.firestore {
                     const file = event.target.files[0];
                     event.target.value = '';
                     if (!file) return;
-
                     const ext = (file.name.split('.').pop() || '').toLowerCase();
-                    if (ext === 'doc') {
-                        this.showToast('Arquivos .doc antigos não são suportados. Salve como .docx ou .pdf e tente de novo.', 'error');
+                    if (['doc', 'pages'].includes(ext)) {
+                        this.showToast(ext === 'pages'
+                            ? 'Arquivos do Pages precisam ser exportados pelo próprio Pages para PDF ou DOCX antes do envio.'
+                            : 'Arquivos .doc antigos precisam ser salvos como .docx ou .pdf antes do envio.', 'error');
                         return;
                     }
-                    if (!['docx', 'pdf', 'txt', 'md'].includes(ext)) {
-                        this.showToast('Formato não suportado. Use .docx, .pdf, .txt ou .md.', 'error');
+                    if (!['docx', 'pdf', 'txt', 'md', 'rtf', 'odt'].includes(ext)) {
+                        this.showToast('Formato não suportado. Use .docx, .pdf, .txt, .md, .rtf ou .odt.', 'error');
                         return;
                     }
                     if (file.size > 25 * 1024 * 1024) {
@@ -3540,8 +3673,9 @@ service cloud.firestore {
                     }
 
                     this.pendingUploadFile = file;
+                    this.pendingUploadText = '';
+                    this.pendingDocumentMode = ext === 'docx' ? 'native' : 'read-only';
                     this._renderPendingUploadChip('· lendo o conteúdo...');
-
                     let text = '';
                     this._setBusy('Lendo o arquivo...');
                     try {
@@ -3550,84 +3684,160 @@ service cloud.firestore {
                         console.error('Erro ao ler o arquivo enviado:', err);
                         this.showToast(err.message || 'Não foi possível ler o conteúdo do arquivo.', 'error');
                     }
-
                     this._setBusy(null);
-
-                    // O usuário pode ter removido o arquivo ou fechado a ficha durante a leitura
                     if (this.pendingUploadFile !== file) return;
+                    this.pendingUploadText = text;
                     this._renderPendingUploadChip();
 
                     const titleField = document.getElementById('titleInput');
-                    if (!titleField.value.trim()) {
-                        titleField.value = file.name.replace(/\.(docx|pdf|txt|md)$/i, '');
+                    if (!titleField.value.trim()) titleField.value = file.name.replace(/\.(docx|pdf|txt|md|rtf|odt)$/i, '');
+
+                    if (text) {
+                        document.getElementById('aiRawSermonInput').value = text;
+                        const isNewCard = !document.getElementById('sermonId').value;
+                        if (isNewCard) await this.analyzeSermonWithAI(text);
+                        else this.showToast('Texto carregado no Bibliotecário Digital. Clique em "Analisar e Preencher Campos" se quiser atualizar a ficha.');
+                    } else {
+                        this.showToast('Não foi possível extrair texto (PDF escaneado ou documento complexo). O original será preservado; a conversão editável ficará indisponível.', 'error');
                     }
 
-                    if (!text) {
-                        this.showToast('Não foi possível extrair texto (PDF escaneado?). O arquivo será enviado ao Drive; preencha a ficha manualmente.', 'error');
+                    // DOCX já é o formato editável; os demais oferecem a escolha explícita.
+                    if (ext !== 'docx') {
+                        document.getElementById('documentModeFileName').textContent = file.name;
+                        document.getElementById('documentModeEditableBtn').disabled = !text;
+                        document.getElementById('documentModeEditableBtn').classList.toggle('opacity-40', !text);
+                        const modal = document.getElementById('documentModeModal');
+                        modal.classList.remove('hidden');
+                        modal.classList.add('flex');
+                    }
+                }
+
+                async choosePendingDocumentMode(mode) {
+                    const hasComputerFile = Boolean(this.pendingUploadFile);
+                    const hasDriveFile = Boolean(this.pendingLinkedDriveDocument);
+                    if (!hasComputerFile && !hasDriveFile) return;
+                    if (mode === 'editable' && !this.pendingUploadText.trim()) {
+                        this.showToast('Não há texto extraível para criar uma cópia DOCX. O original continuará disponível para leitura.', 'error');
                         return;
                     }
+                    this.pendingDocumentMode = mode === 'editable' ? 'editable' : 'read-only';
+                    const modal = document.getElementById('documentModeModal');
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
 
-                    document.getElementById('aiRawSermonInput').value = text;
-                    const isNewCard = !document.getElementById('sermonId').value;
-                    if (isNewCard) {
-                        await this.analyzeSermonWithAI(text);
-                    } else {
-                        // Em ficha existente não sobrescreve os campos sem o usuário pedir
-                        this.showToast('Texto carregado no Bibliotecário Digital. Clique em "Analisar e Preencher Campos" se quiser atualizar a ficha.');
+                    if (hasComputerFile) {
+                        this._renderPendingUploadChip(mode === 'editable' ? '· original + DOCX editável' : '· original preservado');
                     }
+                    if (hasDriveFile) {
+                        const linked = this.pendingLinkedDriveDocument;
+                        if (mode === 'editable') {
+                            this.showToast('Cópia editável selecionada. O DOCX será criado no Google Drive ao salvar a ficha.');
+                        } else {
+                            this.showToast('Original do Drive vinculado; nenhuma cópia editável será criada.');
+                        }
+                        if (linked.autoAnalyze && linked.text.trim()) await this.analyzeSermonWithAI(linked.text);
+                        else if (!linked.text.trim()) this.showToast('Original vinculado. Não foi possível extrair texto para análise ou conversão; o arquivo original permanece preservado.');
+                        else this.showToast(`Texto de "${linked.name}" carregado no Bibliotecário Digital!`);
+                    }
+                }
+
+                async cancelPendingDocumentChoice() {
+                    const modal = document.getElementById('documentModeModal');
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                    if (this.pendingLinkedDriveDocument) {
+                        // Cancelar a escolha para um arquivo já existente equivale a manter somente o original.
+                        const linked = this.pendingLinkedDriveDocument;
+                        this.pendingDocumentMode = 'read-only';
+                        if (linked.autoAnalyze && linked.text.trim()) await this.analyzeSermonWithAI(linked.text);
+                        else if (!linked.text.trim()) this.showToast('Original mantido. O arquivo não possui texto extraível para análise.');
+                        else this.showToast('Arquivo do Drive mantido como somente leitura.');
+                        return;
+                    }
+                    this.clearPendingUpload();
+                }
+
+                async _uploadBlobToDrive(file, folderId, accessToken) {
+                    const ext = (file.name.split('.').pop() || '').toLowerCase();
+                    const mimeByExt = {
+                        pdf: 'application/pdf',
+                        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                        txt: 'text/plain', md: 'text/markdown', rtf: 'application/rtf',
+                        odt: 'application/vnd.oasis.opendocument.text'
+                    };
+                    const mime = file.type || mimeByExt[ext] || 'application/octet-stream';
+                    const boundary = 'estante_' + Date.now().toString(36) + Math.random().toString(36).slice(2);
+                    const metadata = { name: file.name, parents: [folderId] };
+                    const body = new Blob([
+                        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
+                        `--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`, file,
+                        `\r\n--${boundary}--`
+                    ]);
+                    const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink,mimeType', {
+                        method: 'POST',
+                        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
+                        body
+                    });
+                    if (!res.ok) {
+                        const errText = await res.text();
+                        throw new Error(`Falha ao enviar o arquivo ao Drive (${res.status}): ${errText.slice(0, 160)}`);
+                    }
+                    const data = await res.json();
+                    return { id: data.id, name: data.name || file.name, mimeType: data.mimeType || mime,
+                        url: data.webViewLink || `https://drive.google.com/file/d/${data.id}/view` };
+                }
+
+                async _createEditableDocx(originalFile, text) {
+                    await this._loadExternalScript('https://unpkg.com/docx@8.5.0/build/index.umd.js');
+                    const lib = window.docx;
+                    if (!lib?.Document || !lib?.Packer) throw new Error('Biblioteca DOCX indisponível.');
+                    const paragraphs = text.split(/\r?\n/).map(line => new lib.Paragraph({ children: [new lib.TextRun(line || ' ')] }));
+                    const doc = new lib.Document({ sections: [{ children: paragraphs.length ? paragraphs : [new lib.Paragraph(' ')] }] });
+                    const blob = await lib.Packer.toBlob(doc);
+                    const base = originalFile.name.replace(/\.[^.]+$/, '');
+                    return new File([blob], `${base} - cópia editável.docx`, {
+                        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                    });
                 }
 
                 async _uploadPendingFileToDrive() {
                     const file = this.pendingUploadFile;
                     if (!file) return null;
-
                     const accessToken = await this.requestDriveAccessToken();
                     const folderId = await this._getOrCreatePreacherFolder(accessToken);
-
-                    const ext = (file.name.split('.').pop() || '').toLowerCase();
-                    const mimeByExt = {
-                        pdf: 'application/pdf',
-                        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                        txt: 'text/plain',
-                        md: 'text/markdown'
+                    const original = await this._uploadBlobToDrive(file, folderId, accessToken);
+                    const result = {
+                        driveUrl: original.url,
+                        driveFileId: original.id,
+                        driveFolderId: folderId,
+                        originalFileName: original.name,
+                        originalMimeType: original.mimeType,
+                        originalExtension: (file.name.split('.').pop() || '').toLowerCase(),
+                        readerRequired: ['rtf', 'odt', 'txt', 'md'].includes((file.name.split('.').pop() || '').toLowerCase()),
+                        editableFileId: '', editableDriveUrl: '', editableFileName: '',
+                        editableStale: false, editableCreatedAt: ''
                     };
-                    const mime = file.type || mimeByExt[ext] || 'application/octet-stream';
-
-                    const boundary = 'estante_' + Date.now().toString(36) + Math.random().toString(36).slice(2);
-                    const metadata = { name: file.name, parents: [folderId] };
-                    const body = new Blob([
-                        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
-                        `--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`,
-                        file,
-                        `\r\n--${boundary}--`
-                    ]);
-
-                    const res = await fetch(
-                        'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink',
-                        {
-                            method: 'POST',
-                            headers: {
-                                Authorization: `Bearer ${accessToken}`,
-                                'Content-Type': `multipart/related; boundary=${boundary}`
-                            },
-                            body
+                    if (this.pendingDocumentMode === 'editable') {
+                        try {
+                            const editableFile = await this._createEditableDocx(file, this.pendingUploadText);
+                            const editable = await this._uploadBlobToDrive(editableFile, folderId, accessToken);
+                            result.editableFileId = editable.id;
+                            result.editableDriveUrl = editable.url;
+                            result.editableFileName = editable.name;
+                            result.editableCreatedAt = new Date().toISOString();
+                        } catch (conversionError) {
+                            console.error('Falha ao gerar DOCX editável:', conversionError);
+                            this.showToast('O original foi enviado, mas não foi possível gerar o DOCX editável. Você poderá usar o original normalmente.', 'error');
                         }
-                    );
-                    if (!res.ok) {
-                        const errText = await res.text();
-                        throw new Error(`Falha ao enviar o arquivo ao Drive (${res.status}): ${errText.slice(0, 160)}`);
                     }
-
-                    const data = await res.json();
-                    return {
-                        driveUrl: data.webViewLink || `https://drive.google.com/file/d/${data.id}/view`,
-                        driveFileId: data.id,
-                        driveFolderId: folderId
-                    };
+                    return result;
                 }
 
                 closeFormModal() {
                     this.clearPendingUpload();
+                    this.pendingLinkedDriveDocument = null;
+                    const choiceModal = document.getElementById('documentModeModal');
+                    choiceModal?.classList.add('hidden'); choiceModal?.classList.remove('flex');
                     const modal = document.getElementById('formModal');
                     modal.classList.add('hidden');
                     modal.classList.remove('flex');
@@ -3768,19 +3978,33 @@ service cloud.firestore {
                     overlay.querySelector('p').textContent = message;
                 }
 
+                _prepareTextForCataloging(text) {
+                    const clean = String(text || '').replace(/\r/g, '').trim();
+                    const limit = 30000;
+                    if (clean.length <= limit) return clean;
+                    // Para documentos longos, envia amostras do início, meio e conclusão.
+                    const chunk = Math.floor(limit / 3);
+                    const middleStart = Math.max(0, Math.floor(clean.length / 2) - Math.floor(chunk / 2));
+                    return [
+                        '=== INÍCIO DO DOCUMENTO ===\n' + clean.slice(0, chunk),
+                        '=== DESENVOLVIMENTO (TRECHO CENTRAL) ===\n' + clean.slice(middleStart, middleStart + chunk),
+                        '=== FINAL E CONCLUSÃO DO DOCUMENTO ===\n' + clean.slice(-chunk)
+                    ].join('\n\n[...trecho intermediário omitido para respeitar o limite...]\n\n');
+                }
+
                 async _callGeminiCataloger(apiKey, sermonText) {
                     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
 
                     const payload = {
                         systemInstruction: {
                             parts: [{
-                                text: 'Você é um bibliotecário homilético especializado em catalogar sermões cristãos em português. Extraia os metadados essenciais do texto/esboço do sermão de forma fiel e concisa. Em tags, o primeiro item deve ser o assunto central e específico desta mensagem (ex.: Perdão, Ansiedade, Mordomia). Evite rótulos genéricos como Fé, Graça ou Palavra, a menos que sejam de fato o assunto principal.'
+                                text: `Você é um editor teológico e bibliotecário homilético experiente, especializado em compreender sermões cristãos em português. Interprete a mensagem como um todo, não apenas palavras frequentes. IDENTIFIQUE a tese central que o pregador deseja comunicar, considerando desenvolvimento, argumentos, texto bíblico e aplicação. Não confunda o texto bíblico citado com o tema do sermão. TAGS: gere de 2 a 5 temas específicos, curtos e úteis para uma biblioteca pesquisável. A primeira tag deve ser o assunto dominante e mais específico. Prefira conceitos concretos (ex.: perdão e reconciliação, ansiedade e confiança em Deus, mordomia financeira, perseverança no sofrimento, identidade em Cristo). Evite categorias amplas como Fé, Graça, Bíblia, Vida Cristã, Deus ou Palavra, salvo quando forem realmente o foco específico. Não use palavras-chave só porque aparecem muitas vezes; considere a função delas no argumento. RESUMO: escreva uma síntese original de 2 a 4 frases (aprox. 45 a 80 palavras), em português claro. Explique a ideia central, como o sermão a desenvolve e qual implicação/aplicação apresenta. Não copie frases do documento, não reproduza os primeiros parágrafos, não faça lista de tópicos e não invente argumentos ausentes. O resumo deve permitir que alguém entenda a mensagem sem ler o sermão. Se o material for apenas um esboço curto, seja proporcional e não invente conteúdo. TÍTULO: proponha um título fiel ao foco, sem sensacionalismo. REFERÊNCIA: extraia apenas referências explicitamente presentes.`
                             }]
                         },
                         contents: [{
                             role: 'user',
                             parts: [{
-                                text: `Analise este sermão/esboço e retorne JSON estruturado com title, scripture, series, tags (até 4 temas curtos) e summary (resumo executivo de 2 a 4 linhas):\n\n${sermonText.slice(0, 14000)}`
+                                text: `Leia o material abaixo considerando início, desenvolvimento e conclusão. Retorne JSON com title, scripture, series, tags (2 a 5 temas específicos; primeira tag = tema principal) e summary (síntese autoral de 2 a 4 frases, aproximadamente 45 a 80 palavras). Não transforme as primeiras linhas em resumo.\n\nTEXTO DO SERMÃO:\n${this._prepareTextForCataloging(sermonText)}`
                             }]
                         }],
                         generationConfig: {
@@ -3860,8 +4084,24 @@ service cloud.firestore {
 
                     if (detectedTags.length === 0) detectedTags.push('Palavra');
 
-                    const summaryLines = lines.slice(1, 5).join(' ');
-                    const summary = (summaryLines || text).slice(0, 260).trim();
+                    // Fallback local: seleciona frases representativas do corpo, não uma cópia da abertura.
+                    const sentenceCandidates = text.replace(/\r/g, ' ')
+                        .split(/(?<=[.!?])\s+|\n+/)
+                        .map(v => v.replace(/^[-*#\d.)\s]+/, '').trim())
+                        .filter(v => v.length >= 45 && v.length <= 420);
+                    const stop = new Set(['este','essa','isso','para','como','mais','sobre','quando','porque','também','muito','nosso','nossa','você','vocês','então','assim','onde','será','pela','pelos','pelas','entre','deste','dessa','aquele','aquela','com','uma','por','dos','das','não','são','tem','seus','suas']);
+                    const tokens = v => (v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z]{4,}/g) || []).filter(w => !stop.has(w));
+                    const freq = new Map();
+                    sentenceCandidates.forEach(sentence => tokens(sentence).forEach(word => freq.set(word, (freq.get(word) || 0) + 1)));
+                    const scoredSentences = sentenceCandidates.map((sentence, index) => {
+                        const words = tokens(sentence);
+                        const score = words.reduce((sum, word) => sum + (freq.get(word) || 0), 0) / Math.max(words.length, 1);
+                        return { sentence, index, score };
+                    });
+                    const chosen = scoredSentences.filter(item => item.index > 0)
+                        .sort((a, b) => b.score - a.score).slice(0, 2)
+                        .sort((a, b) => a.index - b.index).map(item => item.sentence);
+                    const summary = chosen.join(' ').slice(0, 520).trim() || 'Resumo não gerado automaticamente. Revise o conteúdo e escreva uma síntese da ideia central.';
 
                     return {
                         title,
@@ -3900,6 +4140,7 @@ service cloud.firestore {
                         summary: document.getElementById('summaryInput').value.trim()
                     };
 
+                    const hadPendingUpload = Boolean(this.pendingUploadFile);
                     try {
                         // Se há arquivo escolhido do computador, envia uma cópia ao Drive antes de salvar a ficha
                         if (this.pendingUploadFile) {
@@ -3908,6 +4149,16 @@ service cloud.firestore {
                                 payload.driveUrl = uploaded.driveUrl;
                                 payload.driveFileId = uploaded.driveFileId;
                                 payload.driveFolderId = uploaded.driveFolderId;
+                                payload.originalFileName = uploaded.originalFileName || '';
+                                payload.originalMimeType = uploaded.originalMimeType || '';
+                                payload.originalExtension = uploaded.originalExtension || '';
+                                payload.readerRequired = Boolean(uploaded.readerRequired);
+                                const previousSermon = id ? this.repo.getById(id) : null;
+                                payload.editableFileId = uploaded.editableFileId || previousSermon?.editableFileId || '';
+                                payload.editableDriveUrl = uploaded.editableDriveUrl || previousSermon?.editableDriveUrl || '';
+                                payload.editableFileName = uploaded.editableFileName || previousSermon?.editableFileName || '';
+                                payload.editableStale = uploaded.editableFileId ? false : Boolean(previousSermon?.editableFileId || uploaded.editableStale);
+                                payload.editableCreatedAt = uploaded.editableCreatedAt || previousSermon?.editableCreatedAt || '';
                                 // Já está no Drive: guarda o vínculo na ficha para uma nova tentativa não duplicar o arquivo
                                 document.getElementById('driveUrlInput').value = uploaded.driveUrl;
                                 document.getElementById('driveFileIdInput').value = uploaded.driveFileId;
@@ -3916,7 +4167,73 @@ service cloud.firestore {
                             }
                         }
 
+                        // Para arquivos escolhidos no Drive, o original já existe e permanece intacto.
+                        // Se o usuário pediu edição, criamos apenas um DOCX derivado separado.
+                        if (!hadPendingUpload && this.pendingLinkedDriveDocument) {
+                            const linked = this.pendingLinkedDriveDocument;
+                            const previousSermon = id ? this.repo.getById(id) : null;
+                            const sameOriginal = previousSermon?.driveFileId === linked.fileId;
+                            payload.driveFileId = linked.fileId;
+                            payload.driveUrl = document.getElementById('driveUrlInput').value.trim() || `https://drive.google.com/file/d/${linked.fileId}/view`;
+                            payload.originalFileName = linked.name || '';
+                            payload.originalMimeType = linked.mimeType || '';
+                            payload.originalExtension = linked.extension || '';
+                            payload.readerRequired = ['rtf', 'odt', 'txt', 'md'].includes(linked.extension);
+                            payload.editableFileId = sameOriginal ? (previousSermon.editableFileId || '') : '';
+                            payload.editableDriveUrl = sameOriginal ? (previousSermon.editableDriveUrl || '') : '';
+                            payload.editableFileName = sameOriginal ? (previousSermon.editableFileName || '') : '';
+                            payload.editableStale = sameOriginal ? Boolean(previousSermon.editableStale) : false;
+                            payload.editableCreatedAt = sameOriginal ? (previousSermon.editableCreatedAt || '') : '';
+
+                            if (this.pendingDocumentMode === 'editable') {
+                                try {
+                                    // Mantém o resultado em memória até a gravação Firestore concluir;
+                                    // se houver falha ao salvar a ficha, uma nova tentativa não duplica o DOCX.
+                                    let editable = linked.generatedEditable || null;
+                                    if (!editable) {
+                                        const token = await this.requestDriveAccessToken();
+                                        const folderId = await this._getOrCreatePreacherFolder(token);
+                                        const docxFile = await this._createEditableDocx({ name: linked.name }, linked.text);
+                                        editable = await this._uploadBlobToDrive(docxFile, folderId, token);
+                                        linked.generatedEditable = editable;
+                                    }
+                                    payload.editableFileId = editable.id;
+                                    payload.editableDriveUrl = editable.url;
+                                    payload.editableFileName = editable.name;
+                                    payload.editableStale = false;
+                                    payload.editableCreatedAt = linked.generatedEditableAt || (linked.generatedEditableAt = new Date().toISOString());
+                                } catch (conversionError) {
+                                    console.error('Falha ao gerar DOCX para arquivo já existente no Drive:', conversionError);
+                                    this.showToast('O original do Drive foi mantido, mas não foi possível gerar a cópia DOCX. Você poderá tentar novamente.', 'error');
+                                }
+                            }
+                            this.pendingUploadText = '';
+                        }
+
+                        if (!hadPendingUpload && payload.driveFileId && this.linkedDriveFileMeta) {
+                            Object.assign(payload, this.linkedDriveFileMeta);
+                        } else if (!hadPendingUpload && payload.driveFileId && !payload.originalExtension) {
+                            // Tenta identificar o formato do arquivo vinculado pelo Drive Picker ou por URL colada.
+                            try {
+                                const token = await this.requestDriveAccessToken();
+                                const metaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(payload.driveFileId)}?fields=id,name,mimeType`, {
+                                    headers: { Authorization: `Bearer ${token}` }
+                                });
+                                if (metaRes.ok) {
+                                    const meta = await metaRes.json();
+                                    const ext = (meta.name || '').split('.').pop().toLowerCase();
+                                    payload.originalFileName = meta.name || '';
+                                    payload.originalMimeType = meta.mimeType || '';
+                                    payload.originalExtension = ext;
+                                    payload.readerRequired = ['rtf', 'odt', 'txt', 'md'].includes(ext);
+                                }
+                            } catch (metaError) {
+                                console.warn('Não foi possível identificar os metadados do arquivo vinculado:', metaError);
+                            }
+                        }
+
                         await this.repo.save(payload);
+                        this.pendingLinkedDriveDocument = null;
                         this.closeFormModal();
                         this.renderAll();
 
@@ -3965,20 +4282,19 @@ service cloud.firestore {
 
                     const driveContainer = document.getElementById('detailDriveContainer');
                     if (sermon.driveUrl) {
+                        const needsReader = Boolean(sermon.readerRequired) || ['rtf', 'odt', 'txt', 'md'].includes((sermon.originalExtension || '').toLowerCase());
+                        const hasEditable = Boolean(sermon.editableFileId && sermon.editableDriveUrl);
                         driveContainer.innerHTML = `
-                            <a href="${this.escapeHtml(sermon.driveUrl)}" target="_blank" rel="noopener noreferrer"
-                               class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-wood-700 hover:bg-wood-800 text-parchment-50 shadow-2xs transition">
-                                <i class="fa-brands fa-google-drive text-sm"></i>
-                                <span>Abrir Sermão no Google Drive</span>
-                                <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
-                            </a>
+                            <div class="flex flex-wrap items-center gap-2">
+                                ${needsReader ? `<button type="button" onclick="app.openOriginalDocumentReader('${this.escapeHtml(sermon.id)}')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-wood-700 hover:bg-wood-800 text-white shadow-sm transition cursor-pointer"><i class="fa-solid fa-book-open"></i><span>Ler original na Estante</span></button>` : `<a href="${this.escapeHtml(sermon.driveUrl)}" target="_blank" rel="noopener noreferrer" onclick="return app.confirmOpenOriginal('${this.escapeHtml(sermon.id)}')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-wood-700 hover:bg-wood-800 text-white shadow-sm transition"><i class="fa-brands fa-google-drive"></i><span>Abrir original no Drive</span></a>`}
+                                ${hasEditable ? `<a href="${this.escapeHtml(sermon.editableDriveUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-700 hover:bg-indigo-800 text-white shadow-sm transition"><i class="fa-solid fa-file-word"></i><span>Abrir cópia editável</span></a>` : ''}
+                                <a href="${this.escapeHtml(sermon.driveUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] text-wood-800 underline underline-offset-2">Ver no Google Drive</a>
+                                <button type="button" onclick="app.prepareOriginalUpdate('${this.escapeHtml(sermon.id)}')" class="text-[11px] text-parchment-800 underline underline-offset-2 cursor-pointer">Atualizar documento</button>
+                            </div>
+                            ${hasEditable ? `<p class="mt-2 text-[11px] ${sermon.editableStale ? 'text-amber-800' : 'text-parchment-800/65'}">${sermon.editableStale ? 'Atenção: a cópia editável pode estar desatualizada em relação ao original.' : 'O DOCX é uma cópia independente. Alterações nele não modificam o original.'}</p>` : ''}
                         `;
                     } else {
-                        driveContainer.innerHTML = `
-                            <span class="text-xs text-parchment-800/60 italic flex items-center gap-1.5">
-                                <i class="fa-brands fa-google-drive"></i> Nenhum link do Drive vinculado
-                            </span>
-                        `;
+                        driveContainer.innerHTML = `<span class="text-xs text-parchment-800/60 italic flex items-center gap-1.5"><i class="fa-brands fa-google-drive"></i> Nenhum documento vinculado</span>`;
                     }
 
                     document.getElementById('detailEditBtn').onclick = () => {
@@ -4000,6 +4316,190 @@ service cloud.firestore {
                     const modal = document.getElementById('detailModal');
                     modal.classList.remove('hidden');
                     modal.classList.add('flex');
+                }
+
+                prepareOriginalUpdate(sermonId) {
+                    const sermon = this.repo.getById(sermonId);
+                    if (!sermon?.driveFileId) return this.showToast('Este sermão não possui um arquivo original para atualizar.', 'error');
+                    this.pendingOriginalUpdate = { sermonId, sermon };
+                    const input = document.getElementById('documentUpdateInput');
+                    input.value = '';
+                    input.click();
+                }
+
+                async handleOriginalUpdateSelected(event) {
+                    const file = event.target.files[0];
+                    event.target.value = '';
+                    if (!file || !this.pendingOriginalUpdate) return;
+                    const { sermonId, sermon } = this.pendingOriginalUpdate;
+                    const ext = (file.name.split('.').pop() || '').toLowerCase();
+                    const oldExt = (sermon.originalExtension || (sermon.originalFileName || '').split('.').pop() || '').toLowerCase();
+                    if (!['docx', 'pdf', 'txt', 'md', 'rtf', 'odt'].includes(ext)) return this.showToast('Formato não suportado para atualização.', 'error');
+                    if (ext !== oldExt) return this.showToast(`Para preservar o vínculo do Drive, envie um arquivo com a mesma extensão do original (.${oldExt}).`, 'error');
+                    if (file.size > 25 * 1024 * 1024) return this.showToast('Arquivo muito grande (limite de 25 MB).', 'error');
+
+                    let text = '';
+                    this._setBusy('Lendo o novo documento...');
+                    try { text = (await this._extractTextFromFile(file)).trim(); }
+                    catch (error) { console.error('Falha ao ler novo original:', error); }
+                    this._setBusy(null);
+
+                    try {
+                        const token = await this.requestDriveAccessToken();
+                        const mimeByExt = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', txt: 'text/plain', md: 'text/markdown', rtf: 'application/rtf', odt: 'application/vnd.oasis.opendocument.text' };
+                        const mime = file.type || mimeByExt[ext] || 'application/octet-stream';
+                        const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(sermon.driveFileId)}?uploadType=media`, {
+                            method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': mime }, body: file
+                        });
+                        if (!res.ok) {
+                            const details = await res.text();
+                            throw new Error(`Não foi possível atualizar o arquivo original (${res.status}): ${details.slice(0, 140)}`);
+                        }
+                        const renameRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sermon.driveFileId)}`, {
+                            method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ name: file.name })
+                        });
+                        if (!renameRes.ok) console.warn('Conteúdo atualizado, mas o nome do arquivo no Drive não foi alterado.');
+                        this.pendingOriginalUpdate = { sermonId, sermon, file, text, mime };
+                        document.getElementById('documentUpdateChoiceMessage').textContent = sermon.editableFileId
+                            ? 'A versão original já foi substituída no Google Drive. Escolha se deseja substituir a cópia DOCX existente ou preservá-la, mesmo que fique divergente do original.'
+                            : 'A versão original já foi substituída no Google Drive. Se desejar, a Estante pode criar agora uma cópia editável em DOCX a partir do novo documento.';
+                        document.getElementById('regenerateEditableBtn').querySelector('strong').innerHTML = sermon.editableFileId
+                            ? '<i class="fa-solid fa-arrows-rotate mr-2"></i>Gerar novamente a cópia DOCX'
+                            : '<i class="fa-solid fa-file-word mr-2"></i>Gerar cópia editável DOCX';
+                        document.getElementById('regenerateEditableBtn').disabled = !text;
+                        document.getElementById('regenerateEditableBtn').classList.toggle('opacity-40', !text);
+                        const modal = document.getElementById('documentUpdateChoiceModal');
+                        modal.classList.remove('hidden'); modal.classList.add('flex');
+                    } catch (error) {
+                        console.error('Erro ao atualizar original:', error);
+                        this.showToast(error.message || 'Não foi possível atualizar o documento original.', 'error');
+                    }
+                }
+
+                async finishOriginalUpdate(choice) {
+                    const pending = this.pendingOriginalUpdate;
+                    if (!pending?.file) return;
+                    const { sermonId, sermon, file, text, mime } = pending;
+                    const modal = document.getElementById('documentUpdateChoiceModal');
+                    modal.classList.add('hidden'); modal.classList.remove('flex');
+                    const updated = {
+                        ...sermon,
+                        originalFileName: file.name,
+                        originalMimeType: mime,
+                        originalExtension: (file.name.split('.').pop() || '').toLowerCase(),
+                        readerRequired: ['rtf', 'odt', 'txt', 'md'].includes((file.name.split('.').pop() || '').toLowerCase()),
+                        editableStale: Boolean(sermon.editableFileId && choice !== 'regenerate')
+                    };
+                    let conversionError = null;
+                    if (choice === 'regenerate' && text.trim()) {
+                        try {
+                            const docxFile = await this._createEditableDocx(file, text);
+                            const token = await this.requestDriveAccessToken();
+                            const mimeDocx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+                            if (sermon.editableFileId) {
+                                const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(sermon.editableFileId)}?uploadType=media`, {
+                                    method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': mimeDocx }, body: docxFile
+                                });
+                                if (!res.ok) throw new Error(`Não foi possível regenerar a cópia DOCX (${res.status}).`);
+                            } else {
+                                const folderId = sermon.driveFolderId || (await this._getOrCreatePreacherFolder(token));
+                                const created = await this._uploadBlobToDrive(docxFile, folderId, token);
+                                updated.editableFileId = created.id;
+                                updated.editableDriveUrl = created.url;
+                                updated.editableFileName = created.name;
+                                updated.driveFolderId = folderId;
+                            }
+                            updated.editableStale = false;
+                            updated.editableCreatedAt = new Date().toISOString();
+                        } catch (error) {
+                            conversionError = error;
+                            updated.editableStale = Boolean(sermon.editableFileId);
+                        }
+                    }
+                    try {
+                        await this.repo.save(updated);
+                        this.pendingOriginalUpdate = null;
+                        this.renderAll();
+                        this.openDetailModal(sermonId);
+                        if (conversionError) {
+                            this.showToast(`Original atualizado, mas a cópia DOCX não foi atualizada: ${conversionError.message}`, 'error');
+                        } else if (choice === 'regenerate' && (updated.editableFileId || sermon.editableFileId)) {
+                            this.showToast(sermon.editableFileId ? 'Original atualizado e cópia DOCX regenerada.' : 'Original atualizado e nova cópia DOCX criada.');
+                        } else if (sermon.editableFileId) {
+                            this.showToast('Original atualizado. A cópia editável foi preservada e marcada como possivelmente desatualizada.');
+                        } else {
+                            this.showToast('Documento original atualizado.');
+                        }
+                    } catch (error) {
+                        console.error('Erro ao salvar metadados da atualização documental:', error);
+                        this.showToast(error.message || 'O original foi atualizado, mas não foi possível salvar os metadados na Estante.', 'error');
+                    }
+                }
+
+                confirmOpenOriginal(sermonId) {
+                    const sermon = this.repo.getById(sermonId);
+                    if (!sermon?.editableFileId) return true;
+                    return window.confirm('Este é o arquivo original. Caso tenha realizado alterações na versão editável (DOCX), elas não estarão presentes neste documento. O original permanece preservado e não é atualizado automaticamente pelas alterações feitas na cópia editável.\n\nDeseja abrir o original?');
+                }
+
+                async openOriginalDocumentReader(sermonId) {
+                    const sermon = this.repo.getById(sermonId);
+                    if (!sermon?.driveFileId) return this.showToast('O arquivo original não está vinculado.', 'error');
+                    if (sermon.editableFileId && !this.confirmOpenOriginal(sermonId)) return;
+                    const modal = document.getElementById('sermonReaderModal');
+                    const content = document.getElementById('sermonReaderContent');
+                    document.getElementById('sermonReaderFileName').textContent = sermon.originalFileName || sermon.title || 'Documento original';
+                    content.innerHTML = '<div class="text-sm text-parchment-700"><i class="fa-solid fa-circle-notch fa-spin mr-2"></i>Baixando e preparando o documento...</div>';
+                    modal.classList.remove('hidden'); modal.classList.add('flex');
+                    try {
+                        const token = await this.requestDriveAccessToken();
+                        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sermon.driveFileId)}?alt=media`, { headers: { Authorization: `Bearer ${token}` } });
+                        if (!res.ok) throw new Error(res.status === 403 || res.status === 404 ? 'A conta Google conectada não tem permissão para ler este arquivo.' : `Falha ao baixar o original (${res.status}).`);
+                        const blob = await res.blob();
+                        const name = sermon.originalFileName || sermon.title || 'documento';
+                        const file = new File([blob], name, { type: sermon.originalMimeType || blob.type });
+                        const ext = (name.split('.').pop() || '').toLowerCase();
+                        if (ext === 'pdf') {
+                            await this._renderPdfInReader(file);
+                        } else {
+                            const text = await this._extractTextFromFile(file);
+                            content.innerHTML = '';
+                            const article = document.createElement('article');
+                            article.className = 'max-w-3xl mx-auto whitespace-pre-wrap break-words text-sm leading-7 text-parchment-900 font-serif';
+                            article.textContent = text || 'Não foi possível extrair texto deste documento.';
+                            content.appendChild(article);
+                        }
+                    } catch (error) {
+                        console.error('Erro no leitor interno:', error);
+                        content.innerHTML = '';
+                        const msg = document.createElement('p'); msg.className = 'text-sm text-rose-700'; msg.textContent = error.message || 'Não foi possível abrir o documento.';
+                        content.appendChild(msg);
+                    }
+                }
+
+                async _renderPdfInReader(file) {
+                    await this._loadExternalScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+                    const pdfjs = window.pdfjsLib;
+                    pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                    const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+                    const content = document.getElementById('sermonReaderContent');
+                    content.innerHTML = '';
+                    for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
+                        const page = await pdf.getPage(pageNo);
+                        const viewport = page.getViewport({ scale: 1.25 });
+                        const canvas = document.createElement('canvas');
+                        canvas.className = 'block mx-auto mb-6 max-w-full h-auto shadow-lg border border-parchment-200';
+                        canvas.width = viewport.width; canvas.height = viewport.height;
+                        content.appendChild(canvas);
+                        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+                    }
+                }
+
+                closeDocumentReader() {
+                    const modal = document.getElementById('sermonReaderModal');
+                    modal.classList.add('hidden'); modal.classList.remove('flex');
+                    document.getElementById('sermonReaderContent').innerHTML = '';
                 }
 
                 closeDetailModal() {
