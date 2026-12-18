@@ -2642,7 +2642,9 @@ service cloud.firestore {
                         } else {
                             this.pendingLinkedDriveDocument = null;
                             if (autoAnalyze) {
-                                await this.analyzeSermonWithAI(cleanText);
+                                // A análise é continuação da leitura do Drive, não uma nova
+                                // operação concorrente. Mantém o mesmo overlay até terminar.
+                                await this._analyzeSermonWithAIInternal(cleanText);
                             } else {
                                 this.showToast(`Texto de "${meta.name}" carregado no Bibliotecário Digital!`);
                             }
@@ -4063,8 +4065,10 @@ service cloud.firestore {
 
                     if (text) {
                         const isNewCard = !document.getElementById('sermonId').value;
-                        if (isNewCard) await this.analyzeSermonWithAI(text);
-                        else this.showToast('Texto carregado no Bibliotecário Digital. Clique em "Analisar e Preencher Campos" se quiser atualizar a ficha.');
+                        if (isNewCard) {
+                            // A leitura local e a análise formam uma única sequência de trabalho.
+                            await this._analyzeSermonWithAIInternal(text);
+                        } else this.showToast('Texto carregado no Bibliotecário Digital. Clique em "Analisar e Preencher Campos" se quiser atualizar a ficha.');
                     }
                 }
 
