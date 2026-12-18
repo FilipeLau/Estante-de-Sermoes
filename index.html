@@ -578,7 +578,7 @@ service cloud.firestore {
                     <div>
                         <h3 class="text-sm font-bold text-parchment-900">Enviar arquivo do computador</h3>
                         <p class="text-xs text-parchment-800/75 mt-0.5 leading-relaxed">
-                            Escolha um .docx, .pdf, .txt ou .md. A plataforma lê o texto, preenche a ficha com a IA e guarda uma cópia do arquivo na sua pasta do Drive ao salvar.
+                            Escolha um .docx, .pdf, .txt, .md ou .rtf. A plataforma lê o conteúdo, preenche a ficha com a IA e guarda o original no Google Drive ao salvar.
                         </p>
                     </div>
                 </button>
@@ -3562,6 +3562,81 @@ service cloud.firestore {
                     return this._scriptPromises[src];
                 }
 
+                _rtfToPlainText(raw) {
+                    // Leitor RTF local: interpreta texto, parágrafos, tabulações, Unicode e escapes hexadecimais.
+                    // Ignora grupos de metadados/fontes/imagens para não poluir o conteúdo exibido.
+                    const skipDestinations = new Set(['fonttbl','colortbl','stylesheet','info','pict','object','header','footer','filetbl','listtable','listoverridetable','generator','xmlnstbl']);
+                    let out = '', depth = 0, skipDepth = -1, uc = 1, fallback = 0;
+                    for (let i = 0; i < raw.length; i++) {
+                        const ch = raw[i];
+                        if (ch === '{') { depth++; continue; }
+                        if (ch === '}') { if (skipDepth === depth) skipDepth = -1; depth = Math.max(0, depth - 1); continue; }
+                        if (skipDepth >= 0) continue;
+                        if (ch !== '\\') { if (fallback > 0) { fallback--; continue; } if (ch !== '\r' && ch !== '\n') out += ch; continue; }
+                        const next = raw[++i];
+                        if (!next) break;
+                        if (next === '\\' || next === '{' || next === '}') { if (fallback > 0) fallback--; else out += next; continue; }
+                        if (next === "'") {
+                            const hex = raw.slice(i + 1, i + 3); i += 2;
+                            if (fallback > 0) fallback--; else if (/^[0-9a-f]{2}$/i.test(hex)) out += String.fromCharCode(parseInt(hex, 16));
+                            continue;
+                        }
+                        if (next === '*') {
+                            let j = i + 1; while (j < raw.length && /\s/.test(raw[j])) j++;
+                            const m = raw.slice(j).match(/^([a-zA-Z]+)/);
+                            if (m && skipDestinations.has(m[1].toLowerCase())) skipDepth = depth;
+                            continue;
+                        }
+                        if (!/[a-zA-Z]/.test(next)) {
+                            if (next === '~') out += '\u00a0';
+                            else if (next === '-') out += '\u00ad';
+                            else if (next === '_') out += '\u2011';
+                            continue;
+                        }
+                        let word = next;
+                        while (i + 1 < raw.length && /[a-zA-Z]/.test(raw[i + 1])) word += raw[++i];
+                        let num = '';
+                        if (raw[i + 1] === '-') num += raw[++i];
+                        while (i + 1 < raw.length && /\d/.test(raw[i + 1])) num += raw[++i];
+                        if (raw[i + 1] === ' ') i++;
+                        if (skipDestinations.has(word.toLowerCase())) { skipDepth = depth; continue; }
+                        const n = num ? Number(num) : null;
+                        if (word === 'uc' && n !== null) uc = Math.max(0, Math.min(8, n));
+                        else if (word === 'u' && n !== null) { if (fallback > 0) fallback = 0; out += String.fromCharCode((n + 65536) % 65536); fallback = uc; }
+                        else if (word === 'par' || word === 'line') out += '\n';
+                        else if (word === 'tab') out += '\t';
+                        else if (word === 'emdash') out += '\u2014';
+                        else if (word === 'endash') out += '\u2013';
+                        else if (word === 'bullet') out += '\u2022';
+                        else if (word === 'lquote') out += '\u2018';
+                        else if (word === 'rquote') out += '\u2019';
+                        else if (word === 'ldblquote') out += '\u201c';
+                        else if (word === 'rdblquote') out += '\u201d';
+                    }
+                    return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+                }
+
+                async _renderMarkdownInReader(file) {
+                    await this._loadExternalScript('https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js');
+                    await this._loadExternalScript('https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js');
+                    if (!window.marked || !window.DOMPurify) throw new Error('Não foi possível carregar os componentes de leitura Markdown.');
+                    const markdown = await file.text();
+                    const html = window.marked.parse(markdown, { breaks: true, gfm: true });
+                    const safeHtml = window.DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
+                    const content = document.getElementById('sermonReaderContent');
+                    content.innerHTML = `<article class="w-full max-w-3xl mx-auto text-sm sm:text-base leading-7 text-parchment-900 space-y-3 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:mt-6 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-5 [&_h3]:text-lg [&_h3]:font-semibold [&_p]:my-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:border-l-4 [&_blockquote]:border-wood-400 [&_blockquote]:pl-4 [&_blockquote]:italic [&_code]:bg-parchment-200 [&_code]:px-1 [&_pre]:bg-parchment-200 [&_pre]:p-3 [&_pre]:rounded-xl [&_a]:underline">${safeHtml}</article>`;
+                }
+
+                async _renderTextInReader(file) {
+                    const text = await file.text();
+                    const content = document.getElementById('sermonReaderContent');
+                    content.innerHTML = '';
+                    const pre = document.createElement('pre');
+                    pre.className = 'max-w-3xl mx-auto whitespace-pre-wrap break-words text-sm leading-7 text-parchment-900 font-mono';
+                    pre.textContent = text;
+                    content.appendChild(pre);
+                }
+
                 async _extractTextFromFile(file) {
                     const ext = (file.name.split('.').pop() || '').toLowerCase();
                     const MAX_CHARS = 60000;
@@ -3570,16 +3645,7 @@ service cloud.firestore {
 
                     if (ext === 'rtf') {
                         const raw = await file.text();
-                        return raw
-                            .replace(/\\'[0-9a-fA-F]{2}/g, m => String.fromCharCode(parseInt(m.slice(2), 16)))
-                            .replace(/\\par[d]?\b ?/g, '\n')
-                            .replace(/\\tab\b ?/g, '\t')
-                            .replace(/\\'[0-9a-fA-F]{2}/g, '')
-                            .replace(/\\u(-?\d+)\??/g, (_, n) => String.fromCharCode((Number(n) + 65536) % 65536))
-                            .replace(/\\[a-zA-Z]+-?\d* ?/g, '')
-                            .replace(/[{}]/g, '')
-                            .replace(/\r/g, '')
-                            .slice(0, MAX_CHARS);
+                        return this._rtfToPlainText(raw).slice(0, MAX_CHARS);
                     }
 
                     if (ext === 'odt') {
@@ -4139,6 +4205,7 @@ service cloud.firestore {
                     event.preventDefault();
                     const btn = document.getElementById('saveSermonSubmitBtn');
                     btn.disabled = true;
+                    this._setBusy('Salvando o sermão e preparando os documentos. Aguarde...');
 
                     const id = document.getElementById('sermonId').value || null;
                     const tags = document.getElementById('tagsInput').value
@@ -4167,6 +4234,7 @@ service cloud.firestore {
                     try {
                         // Se há arquivo escolhido do computador, envia uma cópia ao Drive antes de salvar a ficha
                         if (this.pendingUploadFile) {
+                            this._setBusy('Enviando o documento original ao Google Drive...');
                             const uploaded = await this._uploadPendingFileToDrive();
                             if (uploaded) {
                                 payload.driveUrl = uploaded.driveUrl;
@@ -4194,6 +4262,7 @@ service cloud.firestore {
                         // Se o usuário pediu edição, criamos apenas um DOCX derivado separado.
                         if (!hadPendingUpload && this.pendingLinkedDriveDocument) {
                             const linked = this.pendingLinkedDriveDocument;
+                            this._setBusy(this.pendingDocumentMode === 'editable' ? 'Preparando a cópia editável e vinculando o original...' : 'Vinculando o documento original...');
                             const previousSermon = id ? this.repo.getById(id) : null;
                             const sameOriginal = previousSermon?.driveFileId === linked.fileId;
                             payload.driveFileId = linked.fileId;
@@ -4255,7 +4324,9 @@ service cloud.firestore {
                             }
                         }
 
+                        this._setBusy('Gravando as informações do sermão na Estante...');
                         await this.repo.save(payload);
+                        this._setBusy('Atualizando a biblioteca...');
                         this.pendingLinkedDriveDocument = null;
                         this.closeFormModal();
                         this.renderAll();
@@ -4277,6 +4348,7 @@ service cloud.firestore {
                         this.showToast('Erro ao salvar sermão. Verifique sua conexão e permissões.', 'error');
                     } finally {
                         btn.disabled = false;
+                        this._setBusy(null);
                     }
                 }
 
@@ -4485,6 +4557,17 @@ service cloud.firestore {
                         const ext = (name.split('.').pop() || '').toLowerCase();
                         if (ext === 'pdf') {
                             await this._renderPdfInReader(file);
+                        } else if (ext === 'md') {
+                            await this._renderMarkdownInReader(file);
+                        } else if (ext === 'txt') {
+                            await this._renderTextInReader(file);
+                        } else if (ext === 'rtf') {
+                            const text = await this._extractTextFromFile(file);
+                            content.innerHTML = '';
+                            const article = document.createElement('article');
+                            article.className = 'max-w-3xl mx-auto whitespace-pre-wrap break-words text-sm leading-7 text-parchment-900 font-serif';
+                            article.textContent = text || 'O arquivo RTF não contém texto legível.';
+                            content.appendChild(article);
                         } else {
                             const text = await this._extractTextFromFile(file);
                             content.innerHTML = '';
